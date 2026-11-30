@@ -1,4 +1,4 @@
-FROM php:8.5-cli-alpine
+FROM php:8.6-cli-alpine
 
 # Install system dependencies
 RUN apk add --no-cache \
