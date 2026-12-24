@@ -152,9 +152,10 @@ final class PatternTester
 
             return [
                 'original_message' => $message,
-                'masked_message' => $message,
+                // Nothing was masked, so there is no masked result to show
+                'masked_message' => '',
                 'original_context' => $context,
-                'masked_context' => $context,
+                'masked_context' => [],
                 'audit_log' => [],
                 'errors' => $errors,
             ];
@@ -224,9 +225,10 @@ final class PatternTester
 
             return [
                 'original_message' => $message,
-                'masked_message' => $message,
+                // Nothing was masked, so there is no masked result to show
+                'masked_message' => '',
                 'original_context' => $context,
-                'masked_context' => $context,
+                'masked_context' => [],
                 'strategy_stats' => [],
                 'errors' => $errors,
             ];
@@ -301,7 +303,8 @@ final class PatternTester
         $result = [];
 
         foreach ($context as $key => $value) {
-            $path = $prefix === '' ? $key : $prefix . '.' . $key;
+            // The keys of a list are integers
+            $path = $prefix === '' ? (string) $key : $prefix . '.' . $key;
 
             if (is_array($value)) {
                 $result[$key] = $this->maskContextWithStrategies($value, $manager, $record, $path);
