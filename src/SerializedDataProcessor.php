@@ -42,7 +42,8 @@ final class SerializedDataProcessor
     /**
      * Process a message that may contain serialized data.
      *
-     * Automatically detects the format and applies masking.
+     * Automatically detects the format and applies masking. Text around the serialized data is not
+     * masked; pass the message through GdprProcessor for that.
      *
      * @param string $message The message to process
      * @return string The processed message with masked data
@@ -53,46 +54,29 @@ final class SerializedDataProcessor
             return $message;
         }
 
-        // Try to detect and process JSON embedded in the message
+        // Goes first, because it relies on string lengths that the other formats would change
+        $message = $this->processSerializeOutput($message);
         $message = $this->processEmbeddedJson($message);
-
-        // Try to detect and process print_r output
         $message = $this->processPrintROutput($message);
 
-        // Try to detect and process var_export output
-        $message = $this->processVarExportOutput($message);
-
-        // Try to detect and process serialize output
-        $message = $this->processSerializeOutput($message);
-
-        return $message;
+        return $this->processVarExportOutput($message);
     }
 
     /**
      * Process embedded JSON strings in the message.
+     *
+     * A recursive pattern did this before. It lost its way at a brace inside a string, and with
+     * 10 KB of JSON it ran out of stack and returned an empty message.
      */
     private function processEmbeddedJson(string $message): string
     {
-        // Match JSON objects and arrays
-        $pattern = '/(\{(?:[^{}]|(?1))*\}|\[(?:[^\[\]]|(?1))*\])/';
+        $masker = new JsonMasker(
+            fn(array|string $data): array|string => is_array($data)
+                ? $this->maskArray($data, 'json')
+                : $this->mask($data, 'json')
+        );
 
-        return (string) preg_replace_callback($pattern, function (array $matches): string {
-            $json = $matches[0];
-
-            // Try to decode
-            $decoded = json_decode($json, true);
-            if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
-                // Not valid JSON, return as-is
-                return $json;
-            }
-
-            // Process the decoded data
-            $masked = $this->maskRecursive($decoded, 'json');
-
-            // Re-encode
-            $result = json_encode($masked, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            return $result === false ? $json : $result;
-        }, $message);
+        return $masker->processMessage($message);
     }
 
     /**
@@ -102,41 +86,77 @@ final class SerializedDataProcessor
      * Array
      * (
      *     [key] => value
+     *     [name:protected] => value
      *     [nested] => Array
      *         (
      *             [inner] => data
      *         )
      * )
+     *
+     * Values have no end marker. A value is taken to reach to the next key, or to the line with
+     * the closing parenthesis after the last key. A key can contain brackets, as in form data.
      */
     private function processPrintROutput(string $message): string
     {
-        // Check if message contains print_r style output
-        if (!preg_match('/Array\s*\(\s*\[/s', $message)) {
+        if (preg_match('/(?:Array|Object)\s*\(\s*\[/', $message) !== 1) {
             return $message;
         }
 
-        // Process key => value pairs in print_r format
-        // Match: [key] => string_value (including multi-line values)
-        $pattern = '/(\[\S+\])\s*=>\s*([^\n\[]+)/';
+        $parts = preg_split(
+            '/(\[(?:[^\[\]\n]|\[[^\[\]\n]{0,200}+\]){1,200}+\]\s*=>[ \t]*)/',
+            $message,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
+        );
 
-        return (string) preg_replace_callback($pattern, function (array $matches): string {
-            $key = trim($matches[1], '[]');
-            $value = trim($matches[2]);
+        if ($parts === false) {
+            return $this->redact('print_r', $message);
+        }
 
-            // Skip if value looks like "Array" (nested structure)
-            if ($value === 'Array') {
-                return $matches[0];
+        $last = count($parts) - 1;
+
+        for ($i = 2; $i <= $last; $i += 2) {
+            $text = $parts[$i];
+
+            if ($i === $last && preg_match('/\n\s*\)/', $text, $end, PREG_OFFSET_CAPTURE) === 1) {
+                $text = substr($text, 0, $end[0][1]);
             }
 
-            $masked = ($this->stringMasker)($value);
+            $value = rtrim($text, " \t\r\n)");
 
-            if ($masked !== $value) {
-                $this->logAudit("print_r.{$key}", $value, $masked);
-                return "[{$key}] => {$masked}";
+            // The start of a nested structure. Text such as "john@example.com Object" is a value.
+            $class = '[\w\\\\\x80-\xff]+(?:@anonymous\S*)?';
+            if (preg_match("/^(?:Array|{$class} Object)\s*\($/D", $value) === 1) {
+                continue;
             }
 
-            return $matches[0];
-        }, $message);
+            $key = substr($parts[$i - 1], 1, (int) strrpos($parts[$i - 1], ']') - 1);
+            $parts[$i] = $this->maskOpenEndedValue($value, 'print_r.' . $key)
+                . substr($parts[$i], strlen($value));
+        }
+
+        return implode('', $parts);
+    }
+
+    /**
+     * Mask a value that may run into the text after it, as in a dump that was cut off.
+     *
+     * A pattern for a whole value finds nothing then. The text up to the end of the line or the
+     * next bracket is therefore tried alone first.
+     */
+    private function maskOpenEndedValue(string $value, string $path): string
+    {
+        $start = rtrim(substr($value, 0, strcspn($value, "\n[")));
+
+        if ($start !== '' && $start !== $value) {
+            $masked = $this->mask($start, $path);
+
+            if ($masked !== $start) {
+                return $masked . $this->mask(substr($value, strlen($start)), $path);
+            }
+        }
+
+        return $this->mask($value, $path);
     }
 
     /**
@@ -145,101 +165,142 @@ final class SerializedDataProcessor
      * Example format:
      * array (
      *   'key' => 'value',
+     *   0 => 'it\'s',
      *   'nested' => array (
      *     'inner' => 'data',
      *   ),
      * )
+     *
+     * The key is only needed for the audit entry, and a long one is left out. Reading keys of any
+     * length made every quote in an unfinished dump start a search up to the end of the text.
      */
     private function processVarExportOutput(string $message): string
     {
-        // Check if message contains var_export style output
-        if (!preg_match('/array\s*\(\s*[\'"]?\w+[\'"]?\s*=>/s', $message)) {
+        if (preg_match('/array\s*\(/', $message) !== 1) {
             return $message;
         }
 
-        // Process 'key' => 'value' pairs
-        $pattern = "/(['\"])(\w+)\\1\s*=>\s*(['\"])([^'\"]+)\\3/";
+        $string = '\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"';
+        $key = '\'(?:[^\'\\\\]|\\\\.){0,200}+\'|"(?:[^"\\\\]|\\\\.){0,200}+"';
+        $number = '-?\d++(?:\.\d++)?';
 
-        return (string) preg_replace_callback($pattern, function (array $matches): string {
-            $keyQuote = $matches[1];
-            $key = $matches[2];
-            $valueQuote = $matches[3];
-            $value = $matches[4];
+        $result = preg_replace_callback(
+            "/(?:({$key}|-?\d++)|(?<=['\"\d]))(\s*=>\s*)({$string}|{$number})/s",
+            function (array $matches): string {
+                [$all, $key, $arrow, $literal] = $matches;
+                $quote = in_array($literal[0], ['"', "'"], true) ? $literal[0] : '';
+                $value = $quote === ''
+                    ? $literal
+                    : strtr(substr($literal, 1, -1), ['\\\\' => '\\', '\\' . $quote => $quote]);
+                $masked = $this->mask($value, 'var_export.' . trim($key, '"\''));
 
-            $masked = ($this->stringMasker)($value);
+                if ($masked === $value) {
+                    return $all;
+                }
 
-            if ($masked !== $value) {
-                $this->logAudit("var_export.{$key}", $value, $masked);
-                return "{$keyQuote}{$key}{$keyQuote} => {$valueQuote}{$masked}{$valueQuote}";
-            }
+                $quote = $quote === '' ? "'" : $quote;
 
-            return $matches[0];
-        }, $message);
+                return $key . $arrow . $quote . addcslashes($masked, '\\' . $quote) . $quote;
+            },
+            $message
+        );
+
+        return $result ?? $this->redact('var_export', $message);
     }
 
     /**
      * Process PHP serialize() output format.
      *
      * Example format: a:1:{s:3:"key";s:5:"value";}
+     *
+     * A string is read by its declared length, because it may contain any character, quotes
+     * included. When the length is wrong, as in a dump that was edited, the string is read up to
+     * the next end marker.
      */
     private function processSerializeOutput(string $message): string
     {
-        // Check if message contains serialize style output
-        if (!preg_match('/[aOCs]:\d+:/s', $message)) {
-            return $message;
+        $result = '';
+        $position = 0;
+        $token = '/s:(\d{1,10}):"|(?<=[{;])i:(-?\d+);/';
+
+        while (preg_match($token, $message, $match, PREG_OFFSET_CAPTURE, $position) === 1) {
+            [$head, $offset] = $match[0];
+            $start = $offset + strlen($head);
+            $result .= substr($message, $position, $offset - $position);
+
+            if (isset($match[2])) {
+                $value = $match[2][0];
+                $position = $start;
+            } else {
+                $end = $start + (int) $match[1][0];
+                if (substr($message, $end, 2) !== '";') {
+                    $end = strpos($message, '";', $start);
+                }
+
+                if ($end === false) {
+                    // Without an end marker there is no serialized string in the rest either
+                    return $result . substr($message, $offset);
+                }
+
+                $value = substr($message, $start, $end - $start);
+                $position = $end + 2;
+            }
+
+            $masked = $this->mask($this->processEmbeddedJson($value), 'serialize.string');
+            $result .= $masked === $value
+                ? substr($message, $offset, $position - $offset)
+                : sprintf('s:%d:"%s";', strlen($masked), $masked);
         }
 
-        // Match serialized strings: s:length:"value";
-        $pattern = '/s:(\d+):"([^"]*)";/';
-
-        return (string) preg_replace_callback($pattern, function (array $matches): string {
-            $originalLength = (int) $matches[1];
-            $value = $matches[2];
-
-            // Verify the length matches
-            if (strlen($value) !== $originalLength) {
-                return $matches[0];
-            }
-
-            $masked = ($this->stringMasker)($value);
-
-            if ($masked !== $value) {
-                $newLength = strlen($masked);
-                $this->logAudit('serialize.string', $value, $masked);
-                return "s:{$newLength}:\"{$masked}\";";
-            }
-
-            return $matches[0];
-        }, $message);
+        return $result . substr($message, $position);
     }
 
     /**
-     * Recursively mask values in an array.
+     * Recursively mask the strings and numbers in an array.
      *
-     * @param mixed $data The data to mask
+     * @param array<mixed> $data The data to mask
      * @param string $path Current path for audit logging
-     * @return mixed The masked data
+     * @return array<mixed> The masked data
      */
-    private function maskRecursive(mixed $data, string $path): mixed
+    private function maskArray(array $data, string $path): array
     {
-        if (is_string($data)) {
-            $masked = ($this->stringMasker)($data);
-            if ($masked !== $data) {
-                $this->logAudit($path, $data, $masked);
-            }
-            return $masked;
-        }
+        foreach ($data as $key => $value) {
+            $itemPath = $path . '.' . $key;
 
-        if (is_array($data)) {
-            $result = [];
-            foreach ($data as $key => $value) {
-                $newPath = $path . '.' . $key;
-                $result[$key] = $this->maskRecursive($value, $newPath);
+            if (is_array($value)) {
+                $data[$key] = $this->maskArray($value, $itemPath);
+            } elseif (is_string($value) || is_int($value) || is_float($value)) {
+                $text = (string) $value;
+                $masked = $this->mask($text, $itemPath);
+                $data[$key] = $masked === $text ? $value : $masked;
             }
-            return $result;
         }
 
         return $data;
+    }
+
+    /**
+     * Mask one value and record the change.
+     */
+    private function mask(string $value, string $path): string
+    {
+        $masked = ($this->stringMasker)($value);
+
+        if ($masked !== $value) {
+            $this->logAudit($path, $value, $masked);
+        }
+
+        return $masked;
+    }
+
+    /**
+     * Drop a message that PCRE could not process, because nobody knows what is in it.
+     */
+    private function redact(string $format, string $message): string
+    {
+        $this->logAudit($format . '_error', $message, MaskConstants::MASK_REDACTED);
+
+        return MaskConstants::MASK_REDACTED;
     }
 
     /**

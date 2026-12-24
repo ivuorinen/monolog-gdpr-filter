@@ -269,6 +269,83 @@ final class UpgradeRegressionTest extends TestCase
         return $value;
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function dumpProvider(): array
+    {
+        $email = TestConstants::EMAIL_TEST;
+        $mask = Mask::MASK_EMAIL;
+
+        return [
+            'print_r key with brackets' => [
+                print_r(['user[email]' => $email, 'id' => 1], true),
+                print_r(['user[email]' => $mask, 'id' => 1], true),
+            ],
+            'print_r text that ends in Object' => [
+                print_r(['note' => $email . ' Object', 'id' => 1], true),
+                print_r(['note' => $mask . ' Object', 'id' => 1], true),
+            ],
+            'print_r nested empty object' => [
+                print_r(['a' => (object) [], 'b' => $email], true),
+                print_r(['a' => (object) [], 'b' => $mask], true),
+            ],
+            'print_r that was cut off in a key' => [
+                "Array\n(\n    [key] => " . self::TOKEN . "\n    [na",
+                "Array\n(\n    [key] => " . Mask::MASK_APIKEY . "\n    [na",
+            ],
+            'print_r that was cut off, with more text' => [
+                "Array\n(\n    [key] => " . self::TOKEN . "\nsent to {$email}",
+                "Array\n(\n    [key] => " . Mask::MASK_APIKEY . "\nsent to {$mask}",
+            ],
+            'serialized text after a letter' => [
+                sprintf('xs:%d:"%s";', strlen($email), $email),
+                sprintf('xs:%d:"%s";', strlen($mask), $mask),
+            ],
+            'var_export with a long key' => [
+                var_export([str_repeat('k', 300) => $email], true),
+                var_export([str_repeat('k', 300) => $mask], true),
+            ],
+        ];
+    }
+
+    /**
+     * The braces around serialized data are not JSON, and the search for JSON skips their content.
+     */
+    public function testJsonInsideSerializedDataIsDecoded(): void
+    {
+        $processor = new SerializedDataProcessor(
+            static fn(string $value): string => $value === 'hunter2' ? '-' : $value
+        );
+
+        $this->assertSame(
+            serialize(['data' => '{"key":"-"}', 'id' => 1]),
+            $processor->process(serialize(['data' => '{"key":"hunter2"}', 'id' => 1]))
+        );
+    }
+
+    #[DataProvider('dumpProvider')]
+    public function testValuesInDumpsAreMasked(string $dump, string $expected): void
+    {
+        $processor = new SerializedDataProcessor(
+            new GdprProcessor(DefaultPatterns::get())->maskMessage(...)
+        );
+
+        $this->assertSame($expected, $processor->process($dump));
+    }
+
+    public function testAnUnfinishedDumpTakesLinearTime(): void
+    {
+        $processor = new SerializedDataProcessor(static fn(string $value): string => $value);
+        $dump = 'array (' . str_repeat("\\'", 40_000) . " => 1, 'a' => 'b'";
+
+        $start = hrtime(true);
+        $this->assertSame($dump, $processor->process($dump));
+
+        // Took 1.8 seconds when every quote started a search up to the end of the text
+        $this->assertLessThan(0.5e9, hrtime(true) - $start);
+    }
+
     public function testAStrategyAppliesItsPatternsInOrder(): void
     {
         $strategy = new RegexMaskingStrategy([
