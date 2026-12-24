@@ -16,9 +16,9 @@ field-level configuration, and custom callbacks. It is designed for easy integra
   - All tests should be written in a way that they can run independently.
   - Use Attribute-based annotations for test methods (e.g., `#[Test]`).
   - Use Attribute-based annotations for Covers (e.g., `#[CoversClass(GdprProcessor::class)]`).
-  - **PHPUnit Version:** Use PHPUnit 10.x or above.
+  - **PHPUnit Version:** Use PHPUnit 13.
   - **PHPUnit Configuration:** Use `phpunit.xml` for configuration.
-  - **Code Coverage:** Use PHPUnit's code coverage features. Generate reports in the `build/` directory.
+  - **Code Coverage:** Use PHPUnit's code coverage features. `composer test:coverage` writes the report to `coverage/`.
 - **Type Declarations:** Use strict typing and type declarations for all functions and methods.
 - **Namespaces:** Use appropriate namespaces for all classes
   (e.g., `Ivuorinen\MonologGdprFilter`, or `Tests\` for tests).
@@ -56,7 +56,7 @@ field-level configuration, and custom callbacks. It is designed for easy integra
 
 - `src/` — Main library source code
 - `tests/` — PHPUnit tests
-- `build/` — Build artifacts and coverage reports
+- `coverage/` — Coverage reports, not committed
 - `vendor/` — Composer dependencies
 
 ## Commit Message Guidelines
