@@ -12,6 +12,10 @@ on:
 # and test-coverage.yaml, and stops a future job from silently inheriting more.
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   stale:
     name: 🧹 Clean up stale issues and PRs

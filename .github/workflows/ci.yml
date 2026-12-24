@@ -4,11 +4,15 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
 
 permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -59,24 +63,48 @@ jobs:
         # CLAUDE.md's "INFO-level issues are NOT acceptable" rule. Fail explicitly on any.
         run: |
           set -o pipefail
-          ./vendor/bin/psalm --show-info=true --no-progress | tee psalm-report.txt
+          # The format is explicit, because Psalm writes annotations instead when it runs in CI
+          ./vendor/bin/psalm --show-info=true --no-progress --output-format=console | tee psalm-report.txt
           if grep -q '^INFO:' psalm-report.txt; then
             echo "::error::Psalm reported INFO-level issues; the project policy is zero."
             grep '^INFO:' psalm-report.txt
             exit 1
           fi
 
-      - name: Run PHPStan static analysis
-        run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
-
-      - name: Run PHP_CodeSniffer
-        run: composer lint:tool:phpcs
+      # The release workflow runs the same script, so a problem shows up here first
+      - name: Run all linters
+        run: composer lint
 
       - name: Run Rector (dry-run)
         run: ./vendor/bin/rector --dry-run --no-progress-bar
 
   # Coverage is produced once, by the "Test & Coverage" workflow, which also uploads
   # to Codecov. Running it here too meant the whole suite executed twice per push.
+
+  lowest:
+    runs-on: ubuntu-latest
+    name: Lowest dependencies
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, ctype, iconv, intl, json
+          tools: composer:v2
+
+      - name: Install the lowest versions that composer.json allows
+        run: composer update --prefer-lowest --prefer-stable --prefer-dist --no-progress
+
+      - name: Run PHPUnit tests
+        run: ./vendor/bin/phpunit --no-coverage
 
   security:
     runs-on: ubuntu-latest
@@ -93,7 +121,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version-file: '.php-version'
+          php-version-file: ".php-version"
           extensions: mbstring, xml, ctype, iconv, intl, json
           tools: composer:v2
 
