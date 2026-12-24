@@ -197,6 +197,13 @@ $processor = GdprProcessorBuilder::create()
     ->buildWithPlugins();
 ```
 
+- Use `buildWithPlugins()`. `build()` applies the patterns and field paths of a plugin but cannot run
+  its hooks, and triggers a deprecation notice when a plugin has any.
+- When a plugin defines a pattern or field path that exists already, the plugin wins. Between two
+  plugins, the one with the higher priority number wins, because it runs last.
+- A plugin never weakens a field rule: a removal stays when a plugin asks for a replacement, and a
+  replacement stays when a plugin asks for a pattern.
+
 ### Return Types
 
 ```php

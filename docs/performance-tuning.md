@@ -7,7 +7,7 @@ This guide covers optimization strategies for the Monolog GDPR Filter library in
 - [Benchmarking Your Setup](#benchmarking-your-setup)
 - [Pattern Optimization](#pattern-optimization)
 - [Memory Management](#memory-management)
-- [Caching Strategies](#caching-strategies)
+- [Reuse Processor Instances](#reuse-processor-instances)
 - [Rate Limiting](#rate-limiting)
 - [Streaming Large Logs](#streaming-large-logs)
 - [Production Configuration](#production-configuration)
@@ -21,21 +21,21 @@ Before optimizing, establish baseline metrics:
 
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
+use Monolog\Level;
+use Monolog\LogRecord;
 
 $processor = new GdprProcessor(DefaultPatterns::get());
 
-$record = [
-    'message' => 'User john@example.com logged in from 192.168.1.100',
-    'context' => [
+$record = new LogRecord(
+    datetime: new DateTimeImmutable(),
+    channel: 'app',
+    level: Level::Info,
+    message: 'User john@example.com logged in from 192.168.1.100',
+    context: [
         'user' => ['email' => 'john@example.com', 'ssn' => '123-45-6789'],
         'ip' => '192.168.1.100',
-    ],
-    'level' => 200,
-    'level_name' => 'INFO',
-    'channel' => 'app',
-    'datetime' => new DateTimeImmutable(),
-    'extra' => [],
-];
+    ]
+);
 
 // Benchmark
 $iterations = 10000;
@@ -48,21 +48,19 @@ for ($i = 0; $i < $iterations; $i++) {
 $elapsed = microtime(true) - $start;
 $perSecond = $iterations / $elapsed;
 
-echo "Processed {$iterations} records in {$elapsed:.4f} seconds\n";
-echo "Throughput: {$perSecond:.0f} records/second\n";
+printf("Processed %d records in %.4f seconds\n", $iterations, $elapsed);
+printf("Throughput: %.0f records/second\n", $perSecond);
 ```
 
-**Target benchmarks:**
-
-- Simple patterns: 50,000+ records/second
-- Complex patterns with nested context: 10,000+ records/second
-- With audit logging: 5,000+ records/second
+The result depends on the patterns, the size of the records and the machine. Compare your own numbers
+before and after a change.
 
 ## Pattern Optimization
 
-### 1. Order Patterns by Frequency
+### 1. Order Patterns from Specific to General
 
-Place most frequently matched patterns first:
+All patterns run on every string, so their order does not change the speed. It does change the result:
+a general pattern that runs first takes the match away from a specific one.
 
 ```php
 <?php
@@ -70,10 +68,9 @@ Place most frequently matched patterns first:
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 
-// Good: Email (common) before SSN (rare)
 $patterns = [
-    '/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/' => MaskConstants::MASK_EMAIL,
-    '/\b\d{3}-\d{2}-\d{4}\b/' => MaskConstants::MASK_SSN,
+    '/\b\d{3}-\d{2}-\d{4}\b/' => MaskConstants::MASK_SSN,  // Specific
+    '/\b\d+\b/' => MaskConstants::MASK_GENERIC,           // General
 ];
 
 $processor = new GdprProcessor($patterns);
@@ -117,21 +114,6 @@ $slowPattern = '/(foo|bar|baz)/';
 $fastPattern = '/(?:foo|bar|baz)/';
 ```
 
-### 5. Pre-validate Patterns
-
-Use the PatternValidator to cache validation results:
-
-```php
-<?php
-
-use Ivuorinen\MonologGdprFilter\PatternValidator;
-
-$validator = new PatternValidator();
-
-// Cache all patterns at startup
-$validator->cacheAllPatterns($patterns);
-```
-
 ## Memory Management
 
 ### 1. Limit Recursion Depth
@@ -144,9 +126,12 @@ use Ivuorinen\MonologGdprFilter\GdprProcessor;
 // Default is 100, reduce for memory-constrained environments
 $processor = new GdprProcessor(
     patterns: $patterns,
-    maxDepth: 5  // Limit nested array processing
+    maxDepth: 20  // Limit nested array processing
 );
 ```
+
+Data below the limit is replaced with `***REDACTED***`, because nobody has checked it. Choose a limit above
+the depth of the data that you want to keep in the log.
 
 ### 2. Use Streaming for Large Logs
 
@@ -187,11 +172,10 @@ $processor = new GdprProcessor(
 );
 ```
 
-## Caching Strategies
+## Reuse Processor Instances
 
-### 1. Pattern Compilation Caching
-
-Patterns are compiled once and cached internally. Ensure you reuse processor instances:
+Each new processor validates its patterns again. PHP itself caches compiled patterns. Create the
+processor once and reuse it:
 
 ```php
 <?php
@@ -207,44 +191,6 @@ class ProcessorFactory
             self::$instance = new GdprProcessor(DefaultPatterns::get());
         }
         return self::$instance;
-    }
-}
-```
-
-### 2. Result Caching for Repeated Values
-
-For applications processing similar data repeatedly:
-
-```php
-<?php
-
-class CachedGdprProcessor
-{
-    private GdprProcessor $processor;
-    private array $cache = [];
-    private int $maxCacheSize = 1000;
-
-    public function __construct(GdprProcessor $processor)
-    {
-        $this->processor = $processor;
-    }
-
-    public function process(array $record): array
-    {
-        $key = md5(serialize($record['message'] . json_encode($record['context'])));
-
-        if (isset($this->cache[$key])) {
-            return $this->cache[$key];
-        }
-
-        $result = ($this->processor)($record);
-
-        if (count($this->cache) >= $this->maxCacheSize) {
-            array_shift($this->cache);
-        }
-
-        $this->cache[$key] = $result;
-        return $result;
     }
 }
 ```
@@ -267,42 +213,10 @@ $auditLogger = new RateLimitedAuditLogger(
 );
 ```
 
-### 2. Sampling for High-Volume Logging
+### 2. Do Not Sample the Masking
 
-```php
-<?php
-
-class SampledProcessor
-{
-    private GdprProcessor $processor;
-    private float $sampleRate;
-
-    public function __construct(GdprProcessor $processor, float $sampleRate = 0.1)
-    {
-        $this->processor = $processor;
-        $this->sampleRate = $sampleRate;
-    }
-
-    public function __invoke(array $record): array
-    {
-        // Only process sample of records for audit
-        $shouldAudit = (mt_rand() / mt_getrandmax()) < $this->sampleRate;
-
-        if (!$shouldAudit) {
-            // Process without audit logging
-            return $this->processWithoutAudit($record);
-        }
-
-        return ($this->processor)($record);
-    }
-
-    private function processWithoutAudit(array $record): array
-    {
-        // Implement lightweight processing
-        return $record;
-    }
-}
-```
+Limit the audit entries, never the masking. A processor that returns some records without processing
+them writes personal data to the log.
 
 ## Streaming Large Logs
 
@@ -384,9 +298,8 @@ use Ivuorinen\MonologGdprFilter\Builder\GdprProcessorBuilder;
 
 $processor = (new GdprProcessorBuilder())
     ->withDefaultPatterns()
-    ->withMaxDepth(5)           // Limit recursion
-    ->withAuditLogger(null)      // Disable audit logging
-    ->build();
+    ->withMaxDepth(20)          // Deeper data becomes ***REDACTED***
+    ->build();                   // No audit logger unless you add one
 ```
 
 ### 3. OPcache Configuration
@@ -435,7 +348,7 @@ opcache.preload_user=www-data
 ## Performance Checklist
 
 - [ ] Benchmark baseline performance
-- [ ] Order patterns by frequency
+- [ ] Order patterns from specific to general
 - [ ] Use specific patterns over generic
 - [ ] Limit recursion depth appropriately
 - [ ] Use streaming for large log files

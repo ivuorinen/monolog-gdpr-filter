@@ -27,6 +27,8 @@ Please be respectful in all interactions.
 - PHP 8.4 or higher
 - Composer
 - Git
+- Node.js, because `composer lint` runs markdownlint with `npx`
+- PCOV or Xdebug for code coverage
 
 ### Development Setup
 
@@ -54,8 +56,7 @@ Please be respectful in all interactions.
 
 ### Branch Structure
 
-- `main` - Stable releases
-- `develop` - Development branch for new features
+- `main` - All pull requests go here
 - Feature branches: `feature/description`
 - Bug fixes: `bugfix/description`
 - Security fixes: `security/description`
@@ -91,7 +92,7 @@ Please be respectful in all interactions.
 # Run all tests
 composer test
 
-# Run tests with coverage (requires Xdebug)
+# Run tests with a coverage report in coverage/ (requires PCOV or Xdebug)
 composer test:coverage
 
 # Run specific test file
@@ -131,8 +132,8 @@ public function testNewGdprPattern(): void
 This project follows:
 
 - **PSR-12** coding standard
-- **PHPStan level max** for static analysis
-- **Psalm** for additional type checking
+- **PHPStan level 6** for static analysis
+- **Psalm level 5** for additional type checking, without INFO messages
 
 ### Quality Tools
 
@@ -149,6 +150,22 @@ composer lint:tool:phpcbf    # PHP Code Beautifier and Fixer
 composer lint:tool:psalm     # Static analysis
 composer lint:tool:phpstan   # Static analysis (level 6)
 composer lint:tool:rector    # Code refactoring
+```
+
+CI also fails when Rector proposes a change. Check that with:
+
+```bash
+composer lint:tool:rector -- --dry-run
+```
+
+### Pre-commit Hooks
+
+The repository has hooks for [pre-commit](https://pre-commit.com/). They check Markdown, YAML, shell
+scripts, workflows and secrets:
+
+```bash
+pre-commit install
+pre-commit run --all-files
 ```
 
 ### Code Style Guidelines
@@ -208,12 +225,13 @@ Types:
 
 ### Pattern Guidelines
 
-When adding new GDPR patterns to the `getDefaultPatterns()` method:
+When adding new GDPR patterns to `src/DefaultPatterns.php`:
 
 1. **Be Specific**: Patterns should be specific enough to avoid false positives
-2. **Security First**: Validate patterns using the built-in `isValidRegexPattern()` method
+2. **Security First**: Validate patterns with `GdprProcessor::validatePatternsArray()`
 3. **Documentation**: Include clear comments explaining what the pattern matches
-4. **Testing**: Add comprehensive tests for the new pattern
+4. **Order**: Put a specific pattern before general ones, the first match wins
+5. **Testing**: Add tests for values that match and for similar text that must not
 
 ### Pattern Structure
 
@@ -263,7 +281,6 @@ If you discover a security vulnerability, please refer to our
 ## Questions and Support
 
 - **Issues**: Use GitHub Issues for bug reports and feature requests
-- **Discussions**: Use GitHub Discussions for questions and general discussion
 - **Documentation**: Check README.md and code comments first
 
 ## Recognition

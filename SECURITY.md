@@ -11,40 +11,40 @@
 
 ## Supported Versions
 
-We actively support the following versions with security updates:
+Security fixes are made on the `main` branch and published with the next release.
 
-| Version | Supported           | PHP Requirements |
-|---------|---------------------|------------------|
-| 2.x     | Active support      | PHP 8.4+         |
-| 1.x     | Security fixes only | PHP 8.4+         |
+| Version | Status                                                                | PHP      |
+|---------|-----------------------------------------------------------------------|----------|
+| `main`  | Receives security fixes                                               | PHP 8.4+ |
+| 1.0.0   | The only release. Has leaks that are fixed on `main`, see `CHANGELOG` | PHP 8.2+ |
 
 ## Security Features
 
 This library includes several built-in security features:
 
-### 🛡️ Regex Injection Protection
+### 🛡️ Pattern Validation
 
-- All regex patterns are validated before use
-- Input sanitization prevents malicious pattern injection
-- Built-in pattern validation using `isValidRegexPattern()`
+- All regex patterns are validated when a processor is created
+- `GdprProcessor::validatePatternsArray()` checks patterns without creating a processor
 
 ### 🛡️ ReDoS (Regular Expression Denial of Service) Protection
 
-- Automatic detection of dangerous regex patterns
-- Protection against nested quantifiers and excessive backtracking
-- Safe pattern compilation with error handling
+- `GdprProcessor` rejects known dangerous shapes, such as nested quantifiers
+- Other shapes that can take exponential time, and all of them in `FieldMaskConfig::regexMask()`,
+  trigger a deprecation notice. The next major version will reject them
+- The check is a heuristic. It cannot prove that a pattern is safe, so test your own patterns
+- A value on which PCRE gives up is replaced with `***REDACTED***`
 
-### 🛡️ Secure Error Handling
+### 🛡️ Failure Behaviour
 
-- No error suppression (`@`) operators used
-- Proper exception handling for all regex operations
-- Comprehensive error logging for security monitoring
+- When a pattern, a callback or the depth limit prevents masking, the value is replaced
+- An exception from the audit logger does not stop masking
+- Exception messages describe a value by its type and size, not by its content
 
-### 🛡️ Audit Trail Security
+### 🛡️ Audit Trail
 
-- Secure audit logging with configurable callbacks
-- Protection against sensitive data exposure in audit logs
-- Validation of audit logger parameters
+- An audit logger is a callback that you provide
+- It receives the **original, unmasked value** as its second argument. Do not store that value
 
 ## Reporting Security Vulnerabilities
 
@@ -94,11 +94,9 @@ Always validate custom patterns before use:
 ```php
 // Good: Validate custom patterns
 try {
-    GdprProcessor::validatePatterns([
-        '/your-custom-pattern/' => '***MASKED***'
-    ]);
+    GdprProcessor::validatePatternsArray($patterns);
     $processor = new GdprProcessor($patterns);
-} catch (InvalidArgumentException $e) {
+} catch (PatternValidationException $e) {
     // Handle invalid pattern
 }
 ```
@@ -159,24 +157,18 @@ $customCallback = function (mixed $value): string {
 2. **Validate all regex patterns**:
 
    ```php
-   // Always test new patterns for security
-   if (!$this->isValidRegexPattern($pattern)) {
-       throw new InvalidArgumentException('Invalid pattern');
-   }
+   // Throws PatternValidationException
+   GdprProcessor::validatePatternsArray([$pattern => $replacement]);
    ```
 
 3. **Use proper error handling**:
 
    ```php
-   // Good
-   try {
-       $result = preg_replace($pattern, $replacement, $input);
-   } catch (\Error $e) {
-       // Handle error
-   }
+   // Good: null means that PCRE gave up, so the input must not be used
+   $result = preg_replace($pattern, $replacement, $input) ?? MaskConstants::MASK_REDACTED;
 
-   // Bad
-   $result = @preg_replace($pattern, $replacement, $input);
+   // Bad: returns the unmasked input
+   $result = preg_replace($pattern, $replacement, $input) ?? $input;
    ```
 
 ## Known Security Considerations
@@ -204,25 +196,23 @@ $customCallback = function (mixed $value): string {
 ### 🔒 Code-Level Security
 
 1. **Input Validation**:
-   - All regex patterns validated before compilation
-   - ReDoS pattern detection and prevention
-   - Type safety enforcement with strict typing
+   - All regex patterns validated before use
+   - Rejection or a deprecation notice for known ReDoS shapes
+   - Strict typing in every file
 
 2. **Error Handling**:
-   - No error suppression operators used
-   - Comprehensive exception handling
-   - Secure failure modes
+   - Values that cannot be masked are replaced
+   - The `@` operator is used only where the result is checked
 
-3. **Memory Safety**:
-   - Proper resource cleanup
-   - Prevention of memory exhaustion attacks
-   - Bounded regex operations
+3. **Limits**:
+   - Nesting depth, limited by `maxDepth`
+   - The PCRE backtrack limit of PHP applies to every pattern
 
 ### 🔒 Development Security
 
 1. **Static Analysis**:
-   - PHPStan at maximum level
-   - Psalm static analysis
+   - PHPStan at level 6
+   - Psalm at level 5
    - Security-focused linting rules
 
 2. **Automated Testing**:
@@ -231,7 +221,7 @@ $customCallback = function (mixed $value): string {
    - Continuous integration with security checks
 
 3. **Dependency Management**:
-   - Regular dependency updates via Dependabot
+   - Regular dependency updates via Renovate
    - Security vulnerability scanning
    - Minimal dependency footprint
 
@@ -239,7 +229,6 @@ $customCallback = function (mixed $value): string {
 
 1. **Secure Release Process**:
    - Automated builds and testing
-   - Signed releases
    - Security review before major releases
 
 2. **Version Management**:
@@ -252,7 +241,7 @@ $customCallback = function (mixed $value): string {
 For security-related questions or concerns:
 
 - **Security Issues**: Use GitHub Security Advisories or email <security@ivuorinen.com>
-- **General Questions**: Create a GitHub Discussion
+- **General Questions**: Create a GitHub issue without sensitive details
 - **Documentation**: Refer to README.md and inline code documentation
 
 ## Acknowledgments
@@ -263,4 +252,4 @@ in release notes (unless they prefer to remain anonymous).
 
 ---
 
-**Last Updated**: 2025-07-29
+**Last Updated**: 2026-12-24
