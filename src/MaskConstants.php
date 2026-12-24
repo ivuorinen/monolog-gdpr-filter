@@ -83,8 +83,6 @@ final class MaskConstants
 
     /**
      * Prevent instantiation.
-     *
-     * @psalm-suppress UnusedConstructor
      */
     private function __construct()
     {}

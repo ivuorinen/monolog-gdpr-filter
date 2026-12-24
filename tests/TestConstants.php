@@ -211,8 +211,6 @@ final class TestConstants
 
     /**
      * Prevent instantiation.
-     *
-     * @psalm-suppress UnusedConstructor
      */
     private function __construct()
     {

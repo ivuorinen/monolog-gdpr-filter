@@ -30,20 +30,11 @@
 
   <plugins>
     <pluginClass class="Psalm\PhpUnitPlugin\Plugin" />
+    <pluginClass class="Guuzen\PsalmEnumPlugin\Plugin" />
+    <pluginClass class="Orklah\StrictEquality\Plugin" />
   </plugins>
 
   <issueHandlers>
-    <!-- Laravel function compatibility -->
-    <UndefinedFunction>
-      <errorLevel type="suppress">
-        <referencedFunction name="config" />
-        <referencedFunction name="app" />
-        <referencedFunction name="now" />
-        <referencedFunction name="config_path" />
-        <referencedFunction name="env" />
-      </errorLevel>
-    </UndefinedFunction>
-
     <!-- Complex return type issues in GdprProcessor -->
     <InvalidReturnType>
       <errorLevel type="suppress">

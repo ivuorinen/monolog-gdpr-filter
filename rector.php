@@ -6,7 +6,6 @@ use Rector\Config\RectorConfig;
 use Rector\Set\ValueObject\SetList;
 use Rector\Php82\Rector\Class_\ReadOnlyClassRector;
 use Rector\TypeDeclaration\Rector\Property\TypedPropertyFromStrictConstructorRector;
-use Rector\CodeQuality\Rector\FuncCall\SimplifyRegexPatternRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -32,9 +31,6 @@ return RectorConfig::configure()
         // Skip automatic property typing - can break existing flexibility
         TypedPropertyFromStrictConstructorRector::class,
 
-        // Skip regex pattern simplification - can break regex behavior ([0-9] vs \d with unicode)
-        SimplifyRegexPatternRector::class,
-
         // Skip test directories - tests have specific requirements
         '*/tests/*',
 
@@ -58,7 +54,6 @@ return RectorConfig::configure()
         codingStyle: false,        // Disable coding style changes
         earlyReturn: false,        // Disable early return changes
         phpunitCodeQuality: false, // Disable PHPUnit modifications
-        strictBooleans: false,     // Disable strict boolean changes
         privatization: false,      // Disable privatization changes
         naming: false,             // Disable naming changes
     );

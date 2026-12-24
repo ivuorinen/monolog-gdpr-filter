@@ -57,7 +57,6 @@ final class InputValidator
     {
         foreach ($patterns as $pattern => $replacement) {
             // Validate pattern key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($pattern)) {
                 throw InvalidConfigurationException::invalidType(
                     'pattern',
@@ -101,7 +100,6 @@ final class InputValidator
     {
         foreach ($fieldPaths as $path => $config) {
             // Validate path key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($path)) {
                 throw InvalidConfigurationException::invalidType(
                     'field path',
@@ -144,7 +142,6 @@ final class InputValidator
     {
         foreach ($customCallbacks as $path => $callback) {
             // Validate path key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($path)) {
                 throw InvalidConfigurationException::invalidType(
                     'custom callback path',
@@ -224,7 +221,6 @@ final class InputValidator
 
         foreach ($dataTypeMasks as $type => $mask) {
             // Validate type key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($type)) {
                 $typeGot = gettype($type);
                 throw InvalidConfigurationException::invalidType(
@@ -274,7 +270,6 @@ final class InputValidator
     {
         foreach ($conditionalRules as $ruleName => $callback) {
             // Validate rule name key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($ruleName)) {
                 throw InvalidConfigurationException::invalidType(
                     'conditional rule name',
