@@ -32,4 +32,7 @@ RUN echo "memory_limit=512M" >> /usr/local/etc/php/conf.d/docker-php-memory.ini 
 
 USER developer
 
+# A shell for development commands. There is no service whose health could be checked.
+HEALTHCHECK NONE
+
 CMD ["php", "-v"]
