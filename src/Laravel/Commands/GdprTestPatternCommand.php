@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Ivuorinen\MonologGdprFilter\Laravel\Commands;
 
 use Illuminate\Console\Command;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
-use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\CommandExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 
 /**
  * Artisan command for testing GDPR regex patterns.
@@ -105,7 +107,7 @@ class GdprTestPatternCommand extends Command
         try {
             GdprProcessor::validatePatternsArray([$pattern => $replacement]);
             $this->line('<info>✓</info> Pattern is valid and secure');
-        } catch (PatternValidationException $e) {
+        } catch (GdprProcessorException $e) {
             $this->error('✗ Pattern validation failed: ' . $e->getMessage());
             return false;
         }
@@ -116,6 +118,11 @@ class GdprTestPatternCommand extends Command
 
     /**
      * Execute the pattern test.
+     *
+     * Every exception of this library is reported as a failed test. An invalid pattern is an
+     * expected input here, and a stack trace would hide the reason from the person testing it.
+     *
+     * @return 0|1
      */
     private function executePatternTest(string $pattern, string $replacement, string $testString): int
     {
@@ -127,9 +134,11 @@ class GdprTestPatternCommand extends Command
             $processor = new GdprProcessor([$pattern => $replacement]);
             $result = $processor->regExpMessage($testString);
 
-            $this->displayTestResult($result, $testString);
-            $this->showMatchDetails($pattern, $testString);
-        } catch (CommandExecutionException $exception) {
+            $matches = $this->findMatches($pattern, $testString);
+            // The processor decodes JSON and can find a value that the raw text only has escaped
+            $this->displayTestResult($result, $matches !== [] || $result !== $testString);
+            $this->showMatchDetails($matches);
+        } catch (GdprProcessorException $exception) {
             $this->error('✗ Pattern test failed: ' . $exception->getMessage());
             return 1;
         }
@@ -139,6 +148,9 @@ class GdprTestPatternCommand extends Command
 
     /**
      * Validate inputs are not empty.
+     *
+     * @phpstan-assert non-empty-string $pattern
+     * @psalm-assert non-empty-string $pattern
      */
     private function validateInputs(string $pattern, string $testString): void
     {
@@ -162,11 +174,35 @@ class GdprTestPatternCommand extends Command
     }
 
     /**
+     * Match the pattern against the test string.
+     *
+     * Comparing the result with the input is not enough for a verdict: a replacement can be equal
+     * to the text that it replaces.
+     *
+     * @param non-empty-string $pattern
+     * @return array<string>
+     * @throws CommandExecutionException When PCRE cannot evaluate the pattern
+     */
+    private function findMatches(string $pattern, string $testString): array
+    {
+        $matches = [];
+        if (preg_match($pattern, $testString, $matches) === false) {
+            throw CommandExecutionException::forOperation(
+                'gdpr:test-pattern',
+                'pattern matching',
+                preg_last_error_msg()
+            );
+        }
+
+        return $matches;
+    }
+
+    /**
      * Display the test result.
      */
-    private function displayTestResult(string $result, string $testString): void
+    private function displayTestResult(string $result, bool $matched): void
     {
-        if ($result === $testString) {
+        if (!$matched) {
             $this->line('<comment>-</comment> No match found - string unchanged');
         } else {
             $this->line('<info>✓</info> Pattern matched!');
@@ -176,11 +212,12 @@ class GdprTestPatternCommand extends Command
 
     /**
      * Show detailed matching information.
+     *
+     * @param array<string> $matches
      */
-    private function showMatchDetails(string $pattern, string $testString): void
+    private function showMatchDetails(array $matches): void
     {
-        $matches = [];
-        if (preg_match($pattern, $testString, $matches)) {
+        if ($matches !== []) {
             $this->line('');
             $this->info('Match details:');
             foreach ($matches as $index => $match) {

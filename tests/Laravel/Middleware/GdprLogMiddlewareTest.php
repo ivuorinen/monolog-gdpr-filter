@@ -7,11 +7,17 @@ namespace Tests\Laravel\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\Log;
+use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\Laravel\Middleware\GdprLogMiddleware;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Laravel\ArrayConfig;
+use Tests\Laravel\SpyLogManager;
 use Tests\TestConstants;
 use Tests\TestHelpers;
 
@@ -31,6 +37,177 @@ final class GdprLogMiddlewareTest extends TestCase
             patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_MASKED],
             fieldPaths: []
         );
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        Facade::clearResolvedInstances();
+        parent::tearDown();
+    }
+
+    /**
+     * Send one request through the middleware and return the context of both log entries.
+     *
+     * @param array<string, FieldMaskConfig|string> $fieldPaths
+     * @param array<string, callable(mixed): string> $callbacks
+     * @return array{request: array<mixed>, response: array<mixed>}
+     */
+    private function loggedContext(
+        Request $request,
+        Response $response,
+        array $fieldPaths = [],
+        array $callbacks = []
+    ): array {
+        $log = new SpyLogManager();
+        Log::swap($log);
+        Config::swap(new ArrayConfig(['gdpr' => ['log_error_responses' => true]]));
+
+        $processor = new GdprProcessor(
+            GdprProcessor::getDefaultPatterns(),
+            $fieldPaths,
+            $callbacks
+        );
+        (new GdprLogMiddleware($processor))->handle($request, static fn(): Response => $response);
+
+        $this->assertSame(
+            ['HTTP Request', 'HTTP Response'],
+            array_column($log->records, TestConstants::FIELD_MESSAGE)
+        );
+
+        return [
+            'request' => $log->records[0]['context'],
+            'response' => $log->records[1]['context'],
+        ];
+    }
+
+    public function testBothEntriesHoldTheMaskedUrl(): void
+    {
+        $request = Request::create(
+            'http://app.test/users/' . rawurlencode(TestConstants::EMAIL_JOHN)
+            . '?ssn=' . TestConstants::SSN_US
+            . '&mail=' . rawurlencode(TestConstants::EMAIL_TEST) . '&page=2'
+        );
+
+        $logged = $this->loggedContext($request, new Response('ok'));
+
+        $expected = 'http://app.test/users/' . Mask::MASK_EMAIL
+            . '?ssn=' . Mask::MASK_USSSN . '&mail=' . Mask::MASK_EMAIL . '&page=2';
+        $this->assertSame($expected, $logged['request']['url']);
+        $this->assertSame($expected, $logged['response']['url']);
+        $this->assertSame('GET', $logged['response']['method']);
+    }
+
+    public function testFieldPathsAndCallbacksApplyToRequestAndResponse(): void
+    {
+        $request = Request::create(
+            'http://app.test/login?token=abc',
+            'POST',
+            server: ['CONTENT_TYPE' => TestConstants::CONTENT_TYPE_JSON],
+            content: (string) json_encode([
+                TestConstants::CONTEXT_PASSWORD => 'hunter2',
+                'name' => 'jane',
+            ])
+        );
+
+        $logged = $this->loggedContext(
+            $request,
+            new Response('ok'),
+            [
+                'body.password' => FieldMaskConfig::remove(),
+                'query.token' => FieldMaskConfig::replace(Mask::MASK_TOKEN),
+                'duration_ms' => FieldMaskConfig::replace('n/a'),
+            ],
+            ['body.name' => strtoupper(...)]
+        );
+
+        $this->assertSame(['name' => 'JANE'], $logged['request']['body']);
+        $this->assertSame(['token' => Mask::MASK_TOKEN], $logged['request']['query']);
+        $url = 'http://app.test/login?token=' . Mask::MASK_TOKEN;
+        $this->assertSame($url, $logged['request']['url']);
+        $this->assertSame($url, $logged['response']['url']);
+        $this->assertSame('n/a', $logged['response']['duration_ms']);
+    }
+
+    /**
+     * Laravel's input() merges the query into the form fields, which would log a masked query
+     * parameter a second time under a path nobody configured.
+     */
+    public function testFormBodyHoldsOnlyTheFormFieldsWithoutTheCsrfToken(): void
+    {
+        $request = Request::create(
+            'http://app.test/form?token=abc',
+            'POST',
+            ['_token' => 'csrf-value', 'name' => 'jane'],
+            server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']
+        );
+
+        $logged = $this->loggedContext($request, new Response('ok'));
+
+        $this->assertSame(['name' => 'jane'], $logged['request']['body']);
+    }
+
+    public function testCredentialHeadersAreNotLogged(): void
+    {
+        $request = Request::create('http://app.test/', server: [
+            'HTTP_PROXY_AUTHORIZATION' => 'Basic Zm9vOmJhcg==',
+            'HTTP_X_CSRF_TOKEN' => 'csrf-value',
+            'HTTP_X_XSRF_TOKEN' => 'xsrf-value',
+        ]);
+
+        $headers = $this->loggedContext($request, new Response('ok'))['request']['headers'];
+
+        $this->assertSame([Mask::MASK_FILTERED], $headers['proxy-authorization']);
+        $this->assertSame([Mask::MASK_FILTERED], $headers['x-csrf-token']);
+        $this->assertSame([Mask::MASK_FILTERED], $headers['x-xsrf-token']);
+    }
+
+    /**
+     * PHP turns the array key "123" into an integer, and any client can send such a header.
+     */
+    public function testAHeaderWithANumericNameDoesNotStopTheRequest(): void
+    {
+        $request = Request::create('http://app.test/', server: ['HTTP_123' => 'a']);
+
+        $logged = $this->loggedContext($request, new Response('ok', 200, ['456' => 'b']));
+
+        $this->assertSame(['a'], $logged['request']['headers'][123]);
+        $this->assertSame(['b'], $logged['response']['response_headers'][456]);
+    }
+
+    /**
+     * Laravel writes line breaks as they are, so a decoded one would start a forged log line.
+     */
+    public function testLineBreaksInTheUrlStayEncoded(): void
+    {
+        $request = Request::create('http://app.test/a%0D%0Afake?q=b%0Afake');
+
+        $logged = $this->loggedContext($request, new Response('ok'));
+
+        $this->assertSame('http://app.test/a%0D%0Afake?q=b%0Afake', $logged['request']['url']);
+    }
+
+    public function testAValueAcrossTheLengthLimitIsMaskedBeforeTheBodyIsCut(): void
+    {
+        $body = str_repeat('x', 984) . ' ' . TestConstants::CC_VISA . ' ' . str_repeat('y', 100);
+
+        $request = Request::create('http://app.test/');
+        $logged = $this->loggedContext($request, new Response($body, 500));
+
+        $this->assertSame(
+            str_repeat('x', 984) . ' ' . Mask::MASK_CC . ' ' . str_repeat('y', 6) . '...',
+            $logged['response']['body']
+        );
+    }
+
+    public function testCuttingTheBodyKeepsMultibyteCharactersWhole(): void
+    {
+        $body = str_repeat('x', 999) . 'ää';
+
+        $request = Request::create('http://app.test/');
+        $logged = $this->loggedContext($request, new Response($body, 404));
+
+        $this->assertSame(str_repeat('x', 999) . '...', $logged['response']['body']);
     }
 
     public function testMiddlewareCanBeInstantiated(): void

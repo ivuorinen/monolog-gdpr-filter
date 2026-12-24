@@ -7,78 +7,18 @@ namespace Tests\InputValidation;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Laravel\ShippedConfig;
 use Tests\TestConstants;
 
 /**
- * Tests for the ConfigValidationTest class.
+ * Tests for the values in config/gdpr.php and how they follow the environment.
  *
  * @api
  */
 #[CoversNothing]
 class ConfigValidationTest extends TestCase
 {
-    /**
-     * Get a test configuration array that simulates the actual config without Laravel dependencies.
-     *
-     * @return ((bool|int|string)[]|bool|int)[]
-     *
-     * @psalm-return array{
-     *     auto_register: bool,
-     *     channels: list{'single', 'daily', 'stack'},
-     *     patterns: array<never, never>,
-     *     field_paths: array<never, never>,
-     *     custom_callbacks: array<never, never>,
-     *     max_depth: int<1, 1000>,
-     *     audit_logging: array{enabled: bool, channel: string},
-     *     performance: array{
-     *         chunk_size: int<100, 10000>,
-     *         garbage_collection_threshold: int<1000, 100000>
-     *     },
-     *     validation: array{
-     *         max_pattern_length: int<10, 1000>,
-     *         max_field_path_length: int<5, 500>,
-     *         allow_empty_patterns: bool,
-     *         strict_regex_validation: bool
-     *     }
-     * }
-     */
-    private function getTestConfig(): array
-    {
-        return [
-            'auto_register' => filter_var($_ENV['GDPR_AUTO_REGISTER'] ?? false, FILTER_VALIDATE_BOOLEAN),
-            'channels' => ['single', 'daily', 'stack'],
-            'patterns' => [],
-            'field_paths' => [],
-            'custom_callbacks' => [],
-            'max_depth' => max(1, min(1000, (int) ($_ENV['GDPR_MAX_DEPTH'] ?? 100))),
-            'audit_logging' => [
-                'enabled' => filter_var($_ENV['GDPR_AUDIT_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                'channel' => trim($_ENV['GDPR_AUDIT_CHANNEL'] ?? 'gdpr-audit') ?: 'gdpr-audit',
-            ],
-            'performance' => [
-                'chunk_size' => max(100, min(10000, (int) ($_ENV['GDPR_CHUNK_SIZE'] ?? 1000))),
-                'garbage_collection_threshold' => max(1000, min(100000, (int) ($_ENV['GDPR_GC_THRESHOLD'] ?? 10000))),
-            ],
-            'validation' => [
-                'max_pattern_length' => max(
-                    10,
-                    min(1000, (int) ($_ENV['GDPR_MAX_PATTERN_LENGTH'] ?? 500))
-                ),
-                'max_field_path_length' => max(
-                    5,
-                    min(500, (int) ($_ENV['GDPR_MAX_FIELD_PATH_LENGTH'] ?? 100))
-                ),
-                'allow_empty_patterns' => filter_var(
-                    $_ENV['GDPR_ALLOW_EMPTY_PATTERNS'] ?? false,
-                    FILTER_VALIDATE_BOOLEAN
-                ),
-                'strict_regex_validation' => filter_var(
-                    $_ENV['GDPR_STRICT_REGEX_VALIDATION'] ?? true,
-                    FILTER_VALIDATE_BOOLEAN
-                ),
-            ],
-        ];
-    }
+    use ShippedConfig;
 
     #[Test]
     public function configFileExists(): void
@@ -90,7 +30,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function configReturnsValidArray(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $this->assertIsArray($config, 'Configuration should return an array');
         $this->assertNotEmpty($config, 'Configuration should not be empty');
@@ -99,7 +39,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function configHasRequiredKeys(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $requiredKeys = [
             'auto_register',
@@ -121,18 +61,9 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function autoRegisterDefaultsToFalseForSecurity(): void
     {
-        // Clear environment variable to test default
-        $oldValue = $_ENV['GDPR_AUTO_REGISTER'] ?? null;
-        unset($_ENV['GDPR_AUTO_REGISTER']);
-
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $this->assertFalse($config['auto_register'], 'auto_register should default to false for security');
-
-        // Restore environment variable
-        if ($oldValue !== null) {
-            $_ENV['GDPR_AUTO_REGISTER'] = $oldValue;
-        }
     }
 
     #[Test]
@@ -152,9 +83,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_AUTO_REGISTER'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_AUTO_REGISTER' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -162,8 +91,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
             );
         }
-
-        unset($_ENV['GDPR_AUTO_REGISTER']);
     }
 
     #[Test]
@@ -181,9 +108,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_MAX_DEPTH'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_MAX_DEPTH' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -191,8 +116,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT_FULL, $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_MAX_DEPTH']);
     }
 
     #[Test]
@@ -207,9 +130,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_AUDIT_ENABLED'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_AUDIT_ENABLED' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -217,8 +138,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
             );
         }
-
-        unset($_ENV['GDPR_AUDIT_ENABLED']);
     }
 
     #[Test]
@@ -232,9 +151,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_AUDIT_CHANNEL'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_AUDIT_CHANNEL' => $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -242,8 +159,6 @@ class ConfigValidationTest extends TestCase
                 sprintf("Environment value '%s' should result in '%s'", $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_AUDIT_CHANNEL']);
     }
 
     #[Test]
@@ -259,9 +174,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_CHUNK_SIZE'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_CHUNK_SIZE' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -269,8 +182,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT_FULL, $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_CHUNK_SIZE']);
     }
 
     #[Test]
@@ -286,9 +197,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_GC_THRESHOLD'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_GC_THRESHOLD' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -296,14 +205,12 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT_FULL, $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_GC_THRESHOLD']);
     }
 
     #[Test]
     public function validationSectionExists(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $this->assertArrayHasKey('validation', $config, 'Configuration should have validation section');
         $this->assertIsArray($config['validation'], 'Validation section should be an array');
@@ -312,7 +219,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function validationSectionHasRequiredKeys(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $validationKeys = [
             'max_pattern_length',
@@ -343,9 +250,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_MAX_PATTERN_LENGTH'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_MAX_PATTERN_LENGTH' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -353,8 +258,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT_FULL, $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_MAX_PATTERN_LENGTH']);
     }
 
     #[Test]
@@ -370,9 +273,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_MAX_FIELD_PATH_LENGTH'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_MAX_FIELD_PATH_LENGTH' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -380,8 +281,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT_FULL, $envValue, $expectedResult)
             );
         }
-
-        unset($_ENV['GDPR_MAX_FIELD_PATH_LENGTH']);
     }
 
     #[Test]
@@ -396,9 +295,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_ALLOW_EMPTY_PATTERNS'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_ALLOW_EMPTY_PATTERNS' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -406,8 +303,6 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
             );
         }
-
-        unset($_ENV['GDPR_ALLOW_EMPTY_PATTERNS']);
     }
 
     #[Test]
@@ -422,9 +317,7 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($testCases as $envValue => $expectedResult) {
-            $_ENV['GDPR_STRICT_REGEX_VALIDATION'] = $envValue;
-
-            $config = $this->getTestConfig();
+            $config = $this->shippedConfig(['GDPR_STRICT_REGEX_VALIDATION' => (string) $envValue]);
 
             $this->assertSame(
                 $expectedResult,
@@ -432,27 +325,12 @@ class ConfigValidationTest extends TestCase
                 sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
             );
         }
-
-        unset($_ENV['GDPR_STRICT_REGEX_VALIDATION']);
     }
 
     #[Test]
     public function configDefaultsAreSecure(): void
     {
-        // Clear all environment variables to test defaults
-        $envVars = [
-            'GDPR_AUTO_REGISTER',
-            'GDPR_AUDIT_ENABLED',
-            'GDPR_ALLOW_EMPTY_PATTERNS'
-        ];
-
-        $oldValues = [];
-        foreach ($envVars as $var) {
-            $oldValues[$var] = $_ENV[$var] ?? null;
-            unset($_ENV[$var]);
-        }
-
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         // Security-focused defaults
         $this->assertFalse($config['auto_register'], 'auto_register should default to false');
@@ -468,19 +346,12 @@ class ConfigValidationTest extends TestCase
             $config['validation']['strict_regex_validation'],
             'strict regex validation should be enabled by default'
         );
-
-        // Restore environment variables
-        foreach ($oldValues as $var => $value) {
-            if ($value !== null) {
-                $_ENV[$var] = $value;
-            }
-        }
     }
 
     #[Test]
     public function configHandlesAllDataTypes(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         // Test data types
         $this->assertIsBool($config['auto_register']);
@@ -505,7 +376,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function configBoundsAreReasonable(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         // Test reasonable bounds
         $this->assertGreaterThanOrEqual(1, $config['max_depth']);
@@ -527,7 +398,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function configChannelsArrayIsValid(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         $this->assertIsArray($config['channels']);
         $this->assertNotEmpty($config['channels']);
@@ -541,7 +412,7 @@ class ConfigValidationTest extends TestCase
     #[Test]
     public function configEmptyArraysAreProperlyInitialized(): void
     {
-        $config = $this->getTestConfig();
+        $config = $this->shippedConfig();
 
         // These should be empty arrays by default but properly initialized
         $this->assertIsArray($config['patterns']);

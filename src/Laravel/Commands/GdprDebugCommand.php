@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Ivuorinen\MonologGdprFilter\Laravel\Commands;
 
 use Monolog\LogRecord;
@@ -48,23 +50,24 @@ class GdprDebugCommand extends Command
         $this->info('GDPR Filter Debug Information');
         $this->line('=============================');
 
-        // Show configuration if requested
-        if ((bool)$this->option('show-config')) {
+        $showConfig = (bool) $this->option('show-config');
+        $showPatterns = (bool) $this->option('show-patterns');
+        $testData = $this->option('test-data');
+        $hasTestData = is_string($testData) && $testData !== '' && $testData !== '0';
+
+        if ($showConfig) {
             $this->showConfiguration();
         }
 
-        // Show patterns if requested
-        if ((bool)$this->option('show-patterns')) {
+        if ($showPatterns) {
             $this->showPatterns();
         }
 
-        // Test with sample data if provided
-        $testData = (string)$this->option('test-data');
-        if ($testData !== '' && $testData !== '0') {
+        if ($hasTestData) {
             $this->testWithSampleData($testData);
         }
 
-        if (!$this->option('show-config') && !$this->option('show-patterns') && !$testData) {
+        if (!$showConfig && !$showPatterns && !$hasTestData) {
             $this->showSummary();
         }
 
@@ -80,7 +83,7 @@ class GdprDebugCommand extends Command
         $this->info('Current Configuration:');
         $this->line('----------------------');
 
-        $config = \config('gdpr', []);
+        $config = $this->laravel->make('config')->get('gdpr', []);
 
         $this->line('Auto Register: ' . ($config['auto_register'] ?? true ? 'Yes' : 'No'));
         $this->line('Max Depth: ' . ($config['max_depth'] ?? 100));
@@ -105,13 +108,13 @@ class GdprDebugCommand extends Command
         $this->info('Configured Patterns:');
         $this->line('--------------------');
 
-        $config = \config('gdpr', []);
+        $config = $this->laravel->make('config')->get('gdpr', []);
         /**
-         * @var array<string, mixed>|null $patterns
+         * @var array<string, mixed> $patterns
          */
-        $patterns = $config['patterns'] ?? null;
+        $patterns = $config['patterns'] ?? [];
 
-        if (count($patterns) === 0 && empty($patterns)) {
+        if ($patterns === []) {
             $this->line('No patterns configured - using defaults');
             $patterns = GdprProcessor::getDefaultPatterns();
         }
@@ -136,14 +139,16 @@ class GdprDebugCommand extends Command
         try {
             $data = json_decode($testData, true, 512, JSON_THROW_ON_ERROR);
 
-            $processor = \app('gdpr.processor');
+            $processor = $this->laravel->make('gdpr.processor');
+
+            $message = $data['message'] ?? 'Test message';
 
             // Test with a sample log record
             $logRecord = new LogRecord(
                 datetime: new DateTimeImmutable(),
                 channel: 'test',
                 level: Level::Info,
-                message: $data['message'] ?? 'Test message',
+                message: is_scalar($message) ? (string) $message : $message,
                 context: $data['context'] ?? []
             );
 
@@ -187,11 +192,12 @@ class GdprDebugCommand extends Command
         $this->line('--------------');
 
         try {
-            \app('gdpr.processor');
+            $this->laravel->make('gdpr.processor');
             $this->line('<info>✓</info> GDPR processor is registered and ready');
 
-            $config = \config('gdpr', []);
-            $patterns = $config['patterns'] ?? GdprProcessor::getDefaultPatterns();
+            $config = $this->laravel->make('config')->get('gdpr', []);
+            // An empty list means "use the defaults", the same as in the service provider
+            $patterns = ($config['patterns'] ?? []) ?: GdprProcessor::getDefaultPatterns();
             $this->line('Patterns configured: ' . count($patterns));
         } catch (\Throwable $exception) {
             throw CommandExecutionException::forOperation(

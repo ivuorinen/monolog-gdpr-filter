@@ -35,21 +35,31 @@
   "autoload": {
     "psr-4": {
       "Ivuorinen\\MonologGdprFilter\\": "src/"
-    },
-    "files": [
-      "stubs/laravel-helpers.php"
-    ]
+    }
   },
   "autoload-dev": {
     "psr-4": {
       "Tests\\": "tests"
-    }
+    },
+    "files": [
+      "stubs/laravel-helpers.php"
+    ]
   },
   "config": {
     "allow-plugins": {
       "ergebnis/composer-normalize": true
     },
     "sort-packages": true
+  },
+  "extra": {
+    "laravel": {
+      "aliases": {
+        "Gdpr": "Ivuorinen\\MonologGdprFilter\\Laravel\\Facades\\Gdpr"
+      },
+      "providers": [
+        "Ivuorinen\\MonologGdprFilter\\Laravel\\GdprServiceProvider"
+      ]
+    }
   },
   "scripts": {
     "lint": [

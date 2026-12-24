@@ -55,7 +55,7 @@ return [
     */
     'field_paths' => [
         // Examples:
-        // 'user.email' => '', // Mask with regex
+        // 'user.email' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::useProcessorPatterns(),
         // 'user.ssn' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::remove(),
         // 'payment.card' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::replace('[CARD]'),
     ],
@@ -68,11 +68,14 @@ return [
     | Custom masking functions for specific field paths.
     | Most flexible but slowest option.
     |
+    | Use a static method, not a closure: "php artisan config:cache" cannot
+    | store closures and fails when this file contains one.
+    |
     */
     'custom_callbacks' => [
         // Examples:
-        // 'user.name' => fn($value) => strtoupper($value),
-        // 'metadata.ip' => fn($value) => hash('sha256', $value),
+        // 'user.name' => [\App\Logging\Masks::class, 'name'],
+        // 'metadata.ip' => [\App\Logging\Masks::class, 'ip'],
     ],
 
     /*
@@ -102,10 +105,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Error Response Logging
+    |--------------------------------------------------------------------------
+    |
+    | Whether GdprLogMiddleware also logs the body of responses with a status
+    | of 400 or higher. The body is masked before it is written.
+    |
+    */
+    'log_error_responses' => filter_var(
+        env('GDPR_LOG_ERROR_RESPONSES', false),
+        FILTER_VALIDATE_BOOLEAN
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
     | Performance Settings
     |--------------------------------------------------------------------------
     |
-    | Settings for optimizing performance with large datasets.
+    | Not read by this package. Kept so that applications which refer to these
+    | keys keep working. Pass a chunk size to StreamingProcessor instead.
     |
     */
     'performance' => [
@@ -118,7 +136,8 @@ return [
     | Input Validation Settings
     |--------------------------------------------------------------------------
     |
-    | Settings for input validation and security.
+    | Not read by this package. Kept so that applications which refer to these
+    | keys keep working. Changing them has no effect on validation.
     |
     */
     'validation' => [

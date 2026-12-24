@@ -24,7 +24,6 @@
     <directory name="tests" />
     <ignoreFiles>
       <directory name="vendor" />
-      <directory name="src/Laravel" />
     </ignoreFiles>
   </projectFiles>
 
@@ -98,9 +97,6 @@
         <directory name="tests" />
       </errorLevel>
     </UndefinedFunction>
-
-    <!-- Laravel-specific patterns -->
-    <!-- (Laravel directory is excluded from scanning) -->
 
     <!-- Public API surface is intentionally wider than internal usage (161 issues) -->
     <PossiblyUnusedMethod errorLevel="suppress" />
