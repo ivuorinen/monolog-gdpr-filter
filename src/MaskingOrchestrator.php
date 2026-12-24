@@ -250,12 +250,13 @@ final class MaskingOrchestrator
      * pattern would have found. The whole subject is then replaced. A pattern that does not
      * compile fails for every subject; it is reported and skipped, so the others still apply.
      *
+     * @param array<string, string>|null $patterns Apply only these; null applies all of them
      */
-    public function applyPatterns(string $subject): string
+    public function applyPatterns(string $subject, ?array $patterns = null): string
     {
         $result = $subject;
 
-        foreach ($this->patterns as $regex => $replacement) {
+        foreach ($patterns ?? $this->patterns as $regex => $replacement) {
             try {
                 /** @psalm-suppress ArgumentTypeCoercion */
                 $newResult = preg_replace($regex, $replacement, $result, -1, $count);

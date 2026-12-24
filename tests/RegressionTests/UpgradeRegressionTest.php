@@ -269,6 +269,29 @@ final class UpgradeRegressionTest extends TestCase
         return $value;
     }
 
+    public function testAStrategyAppliesItsPatternsInOrder(): void
+    {
+        $strategy = new RegexMaskingStrategy([
+            '/"secret":"\w+"/' => '"secret":"-"',
+            TestConstants::PATTERN_DIGITS => '#',
+        ]);
+        $record = $this->createLogRecord('x');
+
+        $this->assertSame(
+            ['secret' => '-', 'id' => '#'],
+            $strategy->mask(['secret' => 'hunter2x', 'id' => '5'], 'user', $record)
+        );
+    }
+
+    public function testRegexSyntaxInWildcardPathsStillMatches(): void
+    {
+        $strategy = new RegexMaskingStrategy(['/x/' => '*'], ['(user|admin).*']);
+        $record = $this->createLogRecord('x');
+
+        $this->assertTrue($strategy->shouldApply('x', 'admin.name', $record));
+        $this->assertFalse($strategy->shouldApply('x', 'guest.name', $record));
+    }
+
     /**
      * @return array<string, array{string, string}>
      */

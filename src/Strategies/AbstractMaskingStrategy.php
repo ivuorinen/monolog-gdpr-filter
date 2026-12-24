@@ -117,9 +117,15 @@ abstract class AbstractMaskingStrategy implements MaskingStrategyInterface
 
         // Wildcard match
         if (str_contains($pattern, '*')) {
-            // Escape dots and replace * with .*
+            // Quote everything first: "a/b" and "items[0]" are valid field names too
+            $regexPattern = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/Ds';
+            if (preg_match($regexPattern, $path) === 1) {
+                return true;
+            }
+
+            // Only dots used to be quoted, so existing paths may rely on syntax like (a|b).*
             $regexPattern = '/^' . str_replace(['\\', '.', '*'], ['\\\\', '\\.', '.*'], $pattern) . '$/';
-            return preg_match($regexPattern, $path) === 1;
+            return @preg_match($regexPattern, $path) === 1;
         }
 
         return false;

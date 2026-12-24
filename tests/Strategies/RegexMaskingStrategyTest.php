@@ -9,8 +9,10 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
+use Ivuorinen\MonologGdprFilter\Strategies\StrategyManager;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\TestHelpers;
@@ -401,5 +403,94 @@ final class RegexMaskingStrategyTest extends TestCase
 
         $this->assertStringContainsString(TestConstants::MASK_REDACTED_PLAIN, $result);
         $this->assertStringContainsString('other', $result);
+    }
+
+    /**
+     * Values that used to pass through the strategy path without masking.
+     *
+     * @return array<string, array{mixed, mixed}>
+     */
+    public static function formerlyLeakedValueProvider(): array
+    {
+        $ssn = TestConstants::SSN_US;
+        $mask = MaskConstants::MASK_SSN_PATTERN;
+
+        return [
+            'text with a malformed byte' => [$ssn . " \xC3", $mask . ' ?'],
+            'array with a malformed string' => [
+                ['ssn' => $ssn, 'other' => "\xC3"],
+                ['ssn' => $mask, 'other' => "\xC3"],
+            ],
+            'array with infinity' => [['ssn' => $ssn, 'n' => INF], ['ssn' => $mask, 'n' => INF]],
+            'name with an umlaut in an array' => [['name' => 'Mäkinen'], ['name' => '[NAME]']],
+            'nested object' => [
+                ['user' => (object) ['ssn' => $ssn]],
+                ['user' => (object) ['ssn' => $mask]],
+            ],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('formerlyLeakedValueProvider')]
+    public function managerMasksValuesThatJsonOrPcreCannotHandle(
+        mixed $value,
+        mixed $expected
+    ): void {
+        $manager = new StrategyManager([
+            new RegexMaskingStrategy([
+                '/\d{3}-\d{2}-\d{4}/u' => MaskConstants::MASK_SSN_PATTERN,
+                '/Mäkinen/u' => '[NAME]',
+            ]),
+        ]);
+
+        $this->assertEquals($expected, $manager->maskValue($value, 'field', $this->logRecord));
+    }
+
+    #[Test]
+    public function arraysBelowTheDepthLimitAreRedacted(): void
+    {
+        $data = [TestConstants::SSN_US];
+        for ($level = 0; $level < 120; $level++) {
+            $data = ['child' => $data];
+        }
+
+        $strategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => '[T]']);
+        $masked = (string) json_encode($strategy->mask($data, 'field', $this->logRecord));
+
+        $this->assertStringNotContainsString(TestConstants::SSN_US, $masked);
+        $this->assertStringContainsString(MaskConstants::MASK_REDACTED, $masked);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function specialPathProvider(): array
+    {
+        return [
+            'slash' => ['a/b.*', 'a/b.secret'],
+            'brackets' => ['items[0].*', 'items[0].secret'],
+            'plus' => ['user+pii.*', 'user+pii.secret'],
+            'line break' => [TestConstants::PATH_USER_WILDCARD, "user.a\nb"],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('specialPathProvider')]
+    public function wildcardPathsMayContainAnyCharacter(string $pattern, string $path): void
+    {
+        $strategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => '[T]'], [$pattern]);
+
+        $this->assertTrue($strategy->shouldApply('test', $path, $this->logRecord));
+        $this->assertFalse($strategy->shouldApply('test', 'x' . $path, $this->logRecord));
+    }
+
+    #[Test]
+    public function malformedTextIsMaskedInsteadOfReturned(): void
+    {
+        $strategy = new RegexMaskingStrategy(['/\d+/u' => MaskConstants::MASK_CC]);
+
+        $masked = $strategy->mask("1234 \xC3", 'card', $this->createLogRecord());
+
+        $this->assertSame(MaskConstants::MASK_CC . ' ?', $masked);
     }
 }
