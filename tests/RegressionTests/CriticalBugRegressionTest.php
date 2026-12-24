@@ -320,12 +320,9 @@ class CriticalBugRegressionTest extends TestCase
     public function regexValidationRejectsDangerousPatterns(): void
     {
         $dangerousPatterns = [
-            '(?R)',              // Recursive pattern (definitely dangerous)
-            '(?P>name)',         // Named recursion (definitely dangerous)
-            '\\x{10000000}',     // Invalid Unicode (definitely dangerous)
-        ];
-
-        $possiblyDangerousPatterns = [
+            '(?R)',              // Recursive pattern
+            '(?P>name)',         // Named recursion
+            '\\x{10000000}',     // Invalid Unicode
             '^(a+)+$',           // Catastrophic backtracking
             '(a*)*',             // Nested quantifiers
             '(a+)*',             // Nested quantifiers
@@ -334,30 +331,13 @@ class CriticalBugRegressionTest extends TestCase
             '(.*a){10}.*',       // Complex pattern with potential for explosion
         ];
 
-        // Test definitely dangerous patterns
         foreach ($dangerousPatterns as $pattern) {
             $fullPattern = sprintf('/%s/', $pattern);
 
             try {
-                PatternValidator::validateAll([$fullPattern => TestConstants::DATA_MASKED]);
-                // If validation passes, the pattern might be considered safe by the implementation
-                $this->assertTrue(true, 'Pattern validation completed for: ' . $fullPattern);
-            } catch (InvalidRegexPatternException $e) {
-                // Expected for definitely dangerous patterns
-                $this->assertStringContainsString(
-                    'Pattern failed validation or is potentially unsafe',
-                    $e->getMessage()
-                );
-            }
-        }
-
-        // Test possibly dangerous patterns (ReDoS heuristics must reject these)
-        foreach ($possiblyDangerousPatterns as $pattern) {
-            $fullPattern = sprintf('/%s/', $pattern);
-
-            try {
-                PatternValidator::validateAll([$fullPattern => TestConstants::DATA_MASKED]);
-                $this->fail('Expected ReDoS rejection for pattern: ' . $fullPattern);
+                PatternValidator::create()
+                    ->validateAllPatterns([$fullPattern => TestConstants::DATA_MASKED]);
+                $this->fail('Expected rejection of the pattern: ' . $fullPattern);
             } catch (InvalidRegexPatternException $e) {
                 $this->assertStringContainsString(
                     'Pattern failed validation or is potentially unsafe',
@@ -381,7 +361,7 @@ class CriticalBugRegressionTest extends TestCase
         ];
 
         // Should not throw exceptions for safe patterns
-        PatternValidator::validateAll($safePatterns);
+        PatternValidator::create()->validateAllPatterns($safePatterns);
 
         // Should be able to create processor with safe patterns
         $processor = $this->createProcessor(

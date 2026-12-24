@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\RegressionTests;
+
+use __PHP_Incomplete_Class;
+use Ivuorinen\MonologGdprFilter\DefaultPatterns;
+use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
+use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
+use Ivuorinen\MonologGdprFilter\PatternValidator;
+use Ivuorinen\MonologGdprFilter\SerializedDataProcessor;
+use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
+use Monolog\Formatter\LineFormatter;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\TestCase;
+use Tests\TestConstants;
+use Tests\TestHelpers;
+
+/**
+ * Input that was masked or accepted before the fixes for version 2 and has to stay that way.
+ *
+ * Each case was found by comparing the two versions. A change that makes one of them fail breaks
+ * an existing installation, even when it looks like an improvement.
+ */
+#[CoversNothing]
+final class UpgradeRegressionTest extends TestCase
+{
+    use TestHelpers;
+
+    private const string TOKEN = 'this-is-not-a-real-api-key';
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function repeatedGroupProvider(): array
+    {
+        return [
+            'bounded parts' => ['/\b(?:\d{1,4}[ -]?){4,}\b/', 'no 12 34 56 78', 'no [N]'],
+            'phone number' => ['/\+?(?:\d{2,4}\s?){3,}/', 'tel 040 123 4567', 'tel [N]'],
+            'short parts' => ['/(\d{2,3}\s?)+/', 'n 12 345', 'n [N]'],
+            'nothing after the group' => ['/\+(?:\d+\s?)+/', 'tel +358 40', 'tel [N]'],
+            'plus sign in a class' => ['/(?:[ +]?\d{2,3}){3,}x/', 'tel +358 40 12x', 'tel [N]'],
+        ];
+    }
+
+    #[DataProvider('repeatedGroupProvider')]
+    public function testPatternsWithRepeatedGroupsAreStillAccepted(
+        string $pattern,
+        string $message,
+        string $expected
+    ): void {
+        $notices = [];
+        set_error_handler(static function (int $level, string $notice) use (&$notices): bool {
+            $notices[$level] = $notice;
+
+            return true;
+        }, E_USER_DEPRECATED);
+
+        try {
+            $orchestrator = new MaskingOrchestrator([$pattern => '[N]']);
+            $rule = FieldMaskConfig::regexMask($pattern, '[N]');
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+        $this->assertSame($expected, $orchestrator->regExpMessage($message));
+        $this->assertSame($pattern, $rule->getRegexPattern());
+    }
+
+    #[IgnoreDeprecations]
+    public function testAnExponentialPatternIsReportedAndStillAccepted(): void
+    {
+        $pattern = '/^(\w+\s?){2,}$/';
+        $this->expectUserDeprecationMessageMatches('/exponential time.*next major version/');
+
+        $this->assertTrue(PatternValidator::create()->validate($pattern));
+
+        $processor = new GdprProcessor([$pattern => '[TEXT]']);
+        $this->assertSame('[TEXT]', $processor->regExpMessage('two words'));
+    }
+}

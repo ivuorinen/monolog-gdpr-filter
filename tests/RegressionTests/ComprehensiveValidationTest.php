@@ -204,40 +204,18 @@ class ComprehensiveValidationTest extends TestCase
     #[Test]
     public function enhancedRedosProtectionCatchesDangerousPatterns(): void
     {
-        $definitelyDangerousPatterns = [
-            '(?R)' => 'Recursive pattern',
-            '(?P>name)' => 'Named recursion',
-            '\\x{10000000}' => 'Invalid Unicode',
+        $dangerousPatterns = [
+            TestConstants::PATTERN_RECURSIVE,
+            TestConstants::PATTERN_NAMED_RECURSION,
+            '/\\x{10000000}/',  // Invalid Unicode
+            TestConstants::PATTERN_REDOS_VULNERABLE,
+            '/(.*)*/',          // Nested star quantifiers
+            '/([a-zA-Z]+)*/',   // Character class with nested quantifier
         ];
 
-        $possiblyDangerousPatterns = [
-            '^(a+)+$' => 'Nested quantifiers',
-            '(.*)*' => 'Nested star quantifiers',
-            '([a-zA-Z]+)*' => 'Character class with nested quantifier',
-        ];
+        $accepted = array_filter($dangerousPatterns, PatternValidator::create()->validate(...));
 
-        $caughtCount = 0;
-
-        // Test definitely dangerous patterns
-        foreach (array_keys($definitelyDangerousPatterns) as $pattern) {
-            try {
-                PatternValidator::validateAll([sprintf('/%s/', $pattern) => TestConstants::DATA_MASKED]);
-            } catch (Throwable) {
-                $caughtCount++;
-            }
-        }
-
-        // Test possibly dangerous patterns (implementation may vary)
-        foreach (array_keys($possiblyDangerousPatterns) as $pattern) {
-            try {
-                PatternValidator::validateAll([sprintf('/%s/', $pattern) => TestConstants::DATA_MASKED]);
-            } catch (Throwable) {
-                $caughtCount++;
-            }
-        }
-
-        // At least some dangerous patterns should be caught
-        $this->assertGreaterThan(0, $caughtCount, 'ReDoS protection should catch at least some dangerous patterns');
+        $this->assertSame([], $accepted);
     }
 
     /**

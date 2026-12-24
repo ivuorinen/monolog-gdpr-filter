@@ -60,7 +60,8 @@ final readonly class FieldMaskConfig
      * @param string $replacement The replacement string (default: '***MASKED***')
      *
      * @throws InvalidConfigurationException|InvalidRegexPatternException When pattern
-     *                           is empty or invalid, or replacement is empty
+     *                           is empty, invalid or prone to catastrophic backtracking,
+     *                           or replacement is empty
      */
     public static function regexMask(string $pattern, string $replacement = Mask::MASK_MASKED): self
     {
@@ -78,6 +79,8 @@ final readonly class FieldMaskConfig
         if (!self::isValidRegexPattern($pattern)) {
             throw InvalidRegexPatternException::forPattern($pattern, 'Invalid regex pattern syntax');
         }
+
+        PatternValidator::reportExponentialPattern($pattern);
 
         return new self(self::MASK_REGEX, $pattern . '::' . $replacement);
     }

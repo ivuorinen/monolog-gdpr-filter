@@ -12,6 +12,7 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(MaskingOrchestrator::class)]
@@ -260,5 +261,17 @@ final class MaskingOrchestratorTest extends TestCase
 
         $this->assertArrayNotHasKey('secret', $result);
         $this->assertSame('data', $result['public']);
+    }
+
+    #[IgnoreDeprecations]
+    public function testConstructorReportsCatastrophicPatterns(): void
+    {
+        $this->expectUserDeprecationMessageMatches('/exponential time/');
+
+        $orchestrator = new MaskingOrchestrator([
+            TestConstants::PATTERN_REDOS_VULNERABLE => MaskConstants::MASK_GENERIC,
+        ]);
+
+        $this->assertSame(MaskConstants::MASK_GENERIC, $orchestrator->regExpMessage('aaa'));
     }
 }

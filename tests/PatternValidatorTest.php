@@ -9,8 +9,10 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 /**
  * Test PatternValidator functionality.
@@ -19,6 +21,7 @@ use PHPUnit\Framework\TestCase;
  * @psalm-suppress DeprecatedMethod - Tests for deprecated static API
  */
 #[CoversClass(PatternValidator::class)]
+#[IgnoreDeprecations('PatternValidator::\w+\(\) is deprecated')]
 class PatternValidatorTest extends TestCase
 {
     #[\Override]
@@ -178,15 +181,14 @@ class PatternValidatorTest extends TestCase
     {
         $pattern = TestConstants::PATTERN_DIGITS;
 
-        // First call should cache
-        $result1 = PatternValidator::isValid($pattern);
+        $this->assertTrue(PatternValidator::isValid($pattern));
+        $this->assertSame([$pattern => true], PatternValidator::getCache());
 
-        // Second call should use cache
-        $result2 = PatternValidator::isValid($pattern);
+        // A wrong entry shows that the second call reads the cache
+        (new ReflectionClass(PatternValidator::class))
+            ->setStaticPropertyValue('validPatternCache', [$pattern => false]);
 
-        $this->assertTrue($result1);
-        $this->assertTrue($result2);
-        $this->assertArrayHasKey($pattern, PatternValidator::getCache());
+        $this->assertFalse(PatternValidator::isValid($pattern));
     }
 
     #[Test]
@@ -440,5 +442,67 @@ class PatternValidatorTest extends TestCase
         $validator = new PatternValidator();
 
         $this->assertFalse($validator->validate($pattern));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function catastrophicPatternProvider(): array
+    {
+        return [
+            'nested plus' => [TestConstants::PATTERN_REDOS_VULNERABLE],
+            'bracket delimiters' => ['{^(a+)+$}'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('catastrophicPatternProvider')]
+    public function catastrophicPatternsAreRejected(string $pattern): void
+    {
+        $this->assertFalse((new PatternValidator())->validate($pattern));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function linearPatternProvider(): array
+    {
+        return [
+            'possessive class' => ['/[A-Z]++/'],
+            'possessive dot' => ['/"[^"]*+"/'],
+            'possessive inside a repeated group' => ['/(?:x++)y/'],
+            'brace delimiters' => ['{\d{4}}'],
+            'parenthesis delimiters' => ['(\d{4})i'],
+            'escaped quantifier characters' => ['/\(a\+\)\+/'],
+            'bounded repeat of a separated group' => ['/(?:\d+\.){3}\d+/'],
+            'plus sign in a repeated class' => ['/(?:[ +]?\d{2}){3,}x/'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('linearPatternProvider')]
+    public function linearPatternsAreAccepted(string $pattern): void
+    {
+        $this->assertTrue((new PatternValidator())->validate($pattern));
+    }
+
+    #[Test]
+    public function anEmptyPatternIsInvalidWithoutAWarning(): void
+    {
+        $this->assertFalse((new PatternValidator())->validate(''));
+    }
+
+    #[Test]
+    public function cachePatternsKeepsTheStaticCacheBounded(): void
+    {
+        $patterns = [];
+        for ($i = 0; $i < 1500; $i++) {
+            $patterns['/value' . $i . '/'] = 'mask';
+        }
+
+        PatternValidator::cachePatterns($patterns);
+
+        $this->assertLessThanOrEqual(1000, count(PatternValidator::getCache()));
+        $this->assertArrayHasKey('/value1499/', PatternValidator::getCache());
     }
 }

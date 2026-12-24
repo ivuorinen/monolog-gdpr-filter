@@ -4,6 +4,7 @@ namespace Ivuorinen\MonologGdprFilter;
 
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\Factory\AuditLoggerFactory;
 use Closure;
@@ -40,7 +41,7 @@ class GdprProcessor implements ProcessorInterface
      *                                   rule_name => condition_callback
      * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
      *
-     * @throws \InvalidArgumentException When any parameter is invalid
+     * @throws InvalidConfigurationException When any parameter is invalid
      */
     public function __construct(
         array $patterns,
@@ -64,9 +65,6 @@ class GdprProcessor implements ProcessorInterface
             $dataTypeMasks,
             $conditionalRules
         );
-
-        // Pre-validate and cache patterns for better performance
-        new PatternValidator()->cacheAllPatterns($patterns);
 
         // Create orchestrator to handle actual masking work
         $this->orchestrator = new MaskingOrchestrator(

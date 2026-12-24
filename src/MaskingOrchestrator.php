@@ -51,6 +51,10 @@ final class MaskingOrchestrator
         array $dataTypeMasks = [],
         ?ArrayAccessorFactory $arrayAccessorFactory = null
     ) {
+        foreach (array_keys($patterns) as $pattern) {
+            PatternValidator::reportExponentialPattern((string) $pattern);
+        }
+
         $this->auditLogger = $auditLogger;
         $this->arrayAccessorFactory = $arrayAccessorFactory ?? ArrayAccessorFactory::default();
 
@@ -113,9 +117,6 @@ final class MaskingOrchestrator
             $dataTypeMasks,
             []
         );
-
-        // Pre-validate and cache patterns for better performance
-        new PatternValidator()->cacheAllPatterns($patterns);
 
         return new self(
             $patterns,
