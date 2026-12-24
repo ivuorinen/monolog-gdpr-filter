@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Recovery;
 
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Exceptions\RecursionDepthExceededException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Recovery\FailureMode;
 use Ivuorinen\MonologGdprFilter\Recovery\RecoveryResult;
 use Ivuorinen\MonologGdprFilter\Recovery\RetryStrategy;
+use LogicException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tests\TestConstants;
 
 /**
@@ -314,7 +317,61 @@ final class RetryStrategyTest extends TestCase
 
         $strategy->execute($operation, 'original', 'test.path', $auditLogger);
 
-        $this->assertNotEmpty($auditLogs);
-        $this->assertStringContainsString('recovery', $auditLogs[0]['path']);
+        $this->assertSame(
+            ['recovery_retry', 'recovery_fallback'],
+            array_column($auditLogs, 'path')
+        );
+    }
+
+    public function testANonRecoverableErrorIsReportedAsOneAttemptWithoutRetry(): void
+    {
+        $operations = [];
+        $result = new RetryStrategy(maxAttempts: 5)->execute(
+            static fn(): never => throw MaskingOperationFailedException::regexMaskingFailed(
+                TestConstants::PATTERN_TEST,
+                'input',
+                'Pattern compilation failed'
+            ),
+            'original',
+            'test.path',
+            function (string $operation) use (&$operations): void {
+                $operations[] = $operation;
+            }
+        );
+
+        $this->assertSame(1, $result->attempts);
+        $this->assertSame(['recovery_fallback'], $operations);
+    }
+
+    public function testAFailingAuditLoggerDoesNotPreventTheFallback(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'gdpr');
+        $setting = (string) ini_set('error_log', $file);
+
+        try {
+            $result = new RetryStrategy(maxAttempts: 2, baseDelayMs: 0)->execute(
+                static fn(): never => throw new RuntimeException('failed'),
+                'original',
+                'test.path',
+                static fn(): never => throw new LogicException('sink down for original')
+            );
+            $reported = (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', $setting);
+            unlink($file);
+        }
+
+        $this->assertSame(MaskConstants::MASK_STRING, $result->value);
+        $this->assertSame(2, $result->attempts);
+        $this->assertSame(2, substr_count($reported, 'GDPR audit logger failed: LogicException'));
+        $this->assertStringNotContainsString('original', $reported);
+    }
+
+    public function testZeroAttemptsAreRejected(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $strategy = new RetryStrategy(maxAttempts: 0, failureMode: FailureMode::FAIL_OPEN);
+        $this->assertSame(0, $strategy->getMaxAttempts());
     }
 }

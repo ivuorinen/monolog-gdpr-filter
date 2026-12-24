@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Recovery;
 
+use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 
 /**
@@ -19,7 +20,8 @@ final class FallbackMaskStrategy
     /**
      * @param array<string, string> $customFallbacks Custom fallback values by type
      * @param string $defaultFallback Default fallback for unknown types
-     * @param bool $preserveType Whether to try preserving the original type
+     * @param bool $preserveType Whether the mask tells the original type, as in ***INT***.
+     *                           The mask is always a string, whatever the type was.
      */
     public function __construct(
         private readonly array $customFallbacks = [],
@@ -59,6 +61,8 @@ final class FallbackMaskStrategy
 
     /**
      * Get the appropriate fallback value for a given original value.
+     *
+     * FAIL_OPEN returns the value itself, so it reaches the log unmasked.
      *
      * @param mixed $originalValue The original value that couldn't be masked
      * @param FailureMode $mode The failure mode to apply
@@ -102,14 +106,10 @@ final class FallbackMaskStrategy
         // Return type-appropriate fallback
         return match ($type) {
             'string' => $this->getStringFallback($originalValue),
-            'integer' => MaskConstants::MASK_INT,
-            'double' => MaskConstants::MASK_FLOAT,
-            'boolean' => MaskConstants::MASK_BOOL,
             'array' => $this->getArrayFallback($originalValue),
             'object' => $this->getObjectFallback($originalValue),
-            'NULL' => MaskConstants::MASK_NULL,
-            'resource', 'resource (closed)' => MaskConstants::MASK_RESOURCE,
-            default => $this->defaultFallback,
+            'resource (closed)' => MaskConstants::MASK_RESOURCE,
+            default => DataTypeMasker::getDefaultMasks()[$type] ?? $this->defaultFallback,
         };
     }
 

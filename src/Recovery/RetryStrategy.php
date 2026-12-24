@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\Recovery;
 
 use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
+use Ivuorinen\MonologGdprFilter\DataTypeMasker;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Exceptions\RecursionDepthExceededException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -30,6 +32,8 @@ final class RetryStrategy implements RecoveryStrategy
      * @param int $maxDelayMs Maximum delay cap in milliseconds
      * @param FailureMode $failureMode How to handle final failure
      * @param string|null $fallbackMask Custom fallback mask value
+     *
+     * @throws InvalidConfigurationException When no attempt is allowed
      */
     public function __construct(
         private readonly int $maxAttempts = self::DEFAULT_MAX_ATTEMPTS,
@@ -38,6 +42,14 @@ final class RetryStrategy implements RecoveryStrategy
         private readonly FailureMode $failureMode = FailureMode::FAIL_SAFE,
         private readonly ?string $fallbackMask = null,
     ) {
+        // Zero attempts with FAIL_OPEN returned the raw value and never ran the masking
+        if ($maxAttempts < 1) {
+            throw InvalidConfigurationException::forParameter(
+                'maxAttempts',
+                $maxAttempts,
+                'At least one attempt is required'
+            );
+        }
     }
 
     /**
@@ -90,24 +102,38 @@ final class RetryStrategy implements RecoveryStrategy
         ?callable $auditLogger = null
     ): RecoveryResult {
         $startTime = microtime(true);
-        $lastError = null;
 
-        for ($attempt = 1; $attempt <= $this->maxAttempts; $attempt++) {
-            $attemptResult = $this->handleRetryAttempt($operation, $startTime, $attempt, $path, $auditLogger);
+        for ($attempt = 1;; $attempt++) {
+            try {
+                $result = $operation();
+                $duration = $this->elapsedMs($startTime);
 
-            if ($attemptResult['success'] && $attemptResult['result'] instanceof RecoveryResult) {
-                return $attemptResult['result'];
-            }
+                return $attempt === 1
+                    ? RecoveryResult::success($result, $duration)
+                    : RecoveryResult::recovered($result, $attempt, $duration);
+            } catch (Throwable $e) {
+                $error = ErrorContext::fromThrowable($e);
 
-            $lastError = $attemptResult['errorContext'];
-            $exception = $attemptResult['exception'];
+                if ($attempt >= $this->maxAttempts || !$this->isRecoverable($e)) {
+                    return $this->applyFallback(
+                        $originalValue,
+                        $path,
+                        $startTime,
+                        $attempt,
+                        $error,
+                        $auditLogger
+                    );
+                }
 
-            if (!$this->shouldContinueRetrying($exception, $attempt)) {
-                break;
+                $this->audit(
+                    $auditLogger,
+                    'recovery_retry',
+                    ['path' => $path, 'attempt' => $attempt],
+                    ['error' => $error->message, 'will_retry' => true]
+                );
+                $this->delay($attempt);
             }
         }
-
-        return $this->applyFallback($originalValue, $path, $startTime, $lastError, $auditLogger);
     }
 
     #[\Override]
@@ -166,103 +192,61 @@ final class RetryStrategy implements RecoveryStrategy
         ];
     }
 
-    /**
-     * Handle a single retry attempt.
-     *
-     * @return array{
-     *     success: bool,
-     *     result: RecoveryResult|null,
-     *     errorContext: ErrorContext|null,
-     *     exception: Throwable|null
-     * }
-     */
-    private function handleRetryAttempt(
-        callable $operation,
-        float $startTime,
-        int $attempt,
-        string $path,
-        ?callable $auditLogger
-    ): array {
-        try {
-            $result = $operation();
-            $duration = (microtime(true) - $startTime) * 1000.0;
-
-            $recoveryResult = $attempt === 1
-                ? RecoveryResult::success($result, $duration)
-                : RecoveryResult::recovered($result, $attempt, $duration);
-
-            return ['success' => true, 'result' => $recoveryResult, 'errorContext' => null, 'exception' => null];
-        } catch (Throwable $e) {
-            $errorContext = ErrorContext::fromThrowable($e);
-            $this->logRetryAttempt($path, $attempt, $errorContext, $auditLogger);
-
-            return ['success' => false, 'result' => null, 'errorContext' => $errorContext, 'exception' => $e];
-        }
-    }
-
-    /**
-     * Log a retry attempt to the audit logger.
-     */
-    private function logRetryAttempt(
-        string $path,
-        int $attempt,
-        ErrorContext $errorContext,
-        ?callable $auditLogger
-    ): void {
-        if ($auditLogger !== null && $attempt < $this->maxAttempts) {
-            $auditLogger(
-                'recovery_retry',
-                ['path' => $path, 'attempt' => $attempt],
-                ['error' => $errorContext->message, 'will_retry' => true]
-            );
-        }
-    }
-
-    /**
-     * Determine if retry should be continued.
-     */
-    private function shouldContinueRetrying(?Throwable $exception, int $attempt): bool
+    private function elapsedMs(float $startTime): float
     {
-        if (!$exception instanceof \Throwable || !$this->isRecoverable($exception)) {
-            return false;
-        }
-
-        if ($attempt >= $this->maxAttempts) {
-            return false;
-        }
-
-        $this->delay($attempt);
-        return true;
+        return (microtime(true) - $startTime) * 1000.0;
     }
 
     /**
-     * Apply fallback value after all retry attempts failed.
+     * Call the audit logger, but never let it decide about the result.
+     *
+     * An exception from it used to leave execute() before the fallback was applied. Only the class
+     * is reported, because the message may quote the value.
+     *
+     * @param array<string, int|string> $original
+     * @param array<string, bool|string> $masked
+     */
+    private function audit(
+        ?callable $auditLogger,
+        string $operation,
+        array $original,
+        array $masked
+    ): void {
+        try {
+            if ($auditLogger !== null) {
+                $auditLogger($operation, $original, $masked);
+            }
+        } catch (Throwable $e) {
+            error_log('GDPR audit logger failed: ' . $e::class);
+        }
+    }
+
+    /**
+     * Apply the fallback value after the last attempt.
+     *
+     * @param int $attempts Attempts that were made, which is fewer than the maximum when the
+     *                      error cannot be cured by trying again
      */
     private function applyFallback(
         mixed $originalValue,
         string $path,
         float $startTime,
-        ?ErrorContext $lastError,
+        int $attempts,
+        ErrorContext $lastError,
         ?callable $auditLogger
     ): RecoveryResult {
-        $duration = (microtime(true) - $startTime) * 1000.0;
-        $fallbackValue = $this->getFallbackValue($originalValue);
-
-        $errorContext = $lastError ?? ErrorContext::create('unknown', 'No error captured');
-
-        if ($auditLogger !== null) {
-            $auditLogger(
-                'recovery_fallback',
-                ['path' => $path, 'mode' => $this->failureMode->value],
-                ['error' => $errorContext->message, 'fallback_applied' => true]
-            );
-        }
+        $this->audit(
+            $auditLogger,
+            'recovery_fallback',
+            ['path' => $path, 'mode' => $this->failureMode->value],
+            ['error' => $lastError->message, 'fallback_applied' => true]
+        );
 
         return RecoveryResult::fallback(
-            $fallbackValue,
-            $this->maxAttempts,
-            $errorContext,
-            $duration
+            $this->getFallbackValue($originalValue),
+            $attempts,
+            $lastError,
+            $this->elapsedMs($startTime)
         );
     }
 
@@ -283,20 +267,12 @@ final class RetryStrategy implements RecoveryStrategy
     }
 
     /**
-     * Get a safe fallback value that preserves type information.
+     * Get the default mask for the type of a value.
      */
-    private function getSafeFallback(mixed $originalValue): mixed
+    private function getSafeFallback(mixed $originalValue): string
     {
-        return match (gettype($originalValue)) {
-            'string' => MaskConstants::MASK_STRING,
-            'integer' => MaskConstants::MASK_INT,
-            'double' => MaskConstants::MASK_FLOAT,
-            'boolean' => MaskConstants::MASK_BOOL,
-            'array' => MaskConstants::MASK_ARRAY,
-            'object' => MaskConstants::MASK_OBJECT,
-            'NULL' => MaskConstants::MASK_NULL,
-            default => MaskConstants::MASK_MASKED,
-        };
+        return DataTypeMasker::getDefaultMasks()[gettype($originalValue)]
+            ?? MaskConstants::MASK_MASKED;
     }
 
     /**
@@ -306,18 +282,16 @@ final class RetryStrategy implements RecoveryStrategy
      */
     private function delay(int $attempt): void
     {
-        // Exponential backoff: baseDelay * 2^(attempt-1)
-        $delay = $this->baseDelayMs * (2 ** ($attempt - 1));
+        $maxDelay = (float) $this->maxDelayMs;
+
+        // Exponential backoff: baseDelay * 2^(attempt-1), capped before the jitter is
+        // derived so a high attempt number cannot overflow the integer range
+        $delay = min((float) $this->baseDelayMs * (2.0 ** (float) ($attempt - 1)), $maxDelay);
 
         // Apply jitter (random 0-25% of delay)
-        $jitterMax = (int) floor((float) $delay * 0.25);
-        $jitter = random_int(0, $jitterMax);
-        $delay += $jitter;
+        $jitter = (float) random_int(0, (int) floor($delay * 0.25));
 
-        // Cap at max delay
-        $delay = min($delay, $this->maxDelayMs);
-
-        // Convert to microseconds and sleep
-        usleep($delay * 1000);
+        // Cap at max delay, convert to microseconds and sleep
+        usleep((int) (min($delay + $jitter, $maxDelay) * 1000.0));
     }
 }

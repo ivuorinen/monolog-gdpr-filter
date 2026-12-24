@@ -88,8 +88,7 @@ final class FallbackMaskStrategyTest extends TestCase
 
         $longString = str_repeat('a', 50);
         $longResult = $strategy->getFallback($longString, FailureMode::FAIL_SAFE);
-        $this->assertStringContainsString(MaskConstants::MASK_STRING, $longResult);
-        $this->assertStringContainsString('50 chars', $longResult);
+        $this->assertSame(MaskConstants::MASK_STRING . ' (50 chars)', $longResult);
     }
 
     public function testFailSafeForInteger(): void
