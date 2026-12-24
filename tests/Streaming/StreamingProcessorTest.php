@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Streaming;
 
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\StreamingOperationFailedException;
+use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
@@ -46,7 +49,14 @@ final class StreamingProcessorTest extends TestCase
 
         $results = iterator_to_array($processor->processStream($records));
 
-        $this->assertCount(3, $results);
+        $this->assertSame(
+            [
+                MaskConstants::MASK_GENERIC . ' one',
+                MaskConstants::MASK_GENERIC . ' two',
+                MaskConstants::MASK_GENERIC . ' three',
+            ],
+            array_column($results, TestConstants::FIELD_MESSAGE)
+        );
     }
 
     public function testProcessStreamChunking(): void
@@ -63,7 +73,16 @@ final class StreamingProcessorTest extends TestCase
 
         $results = iterator_to_array($processor->processStream($records));
 
-        $this->assertCount(5, $results);
+        $this->assertSame(
+            [
+                MaskConstants::MASK_GENERIC . ' 1',
+                MaskConstants::MASK_GENERIC . ' 2',
+                MaskConstants::MASK_GENERIC . ' 3',
+                MaskConstants::MASK_GENERIC . ' 4',
+                MaskConstants::MASK_GENERIC . ' 5',
+            ],
+            array_column($results, TestConstants::FIELD_MESSAGE)
+        );
     }
 
     public function testProcessStreamWithContext(): void
@@ -94,7 +113,14 @@ final class StreamingProcessorTest extends TestCase
 
         $results = iterator_to_array($processor->processStream($generator));
 
-        $this->assertCount(3, $results);
+        $this->assertSame(
+            [
+                MaskConstants::MASK_GENERIC . ' a',
+                MaskConstants::MASK_GENERIC . ' b',
+                MaskConstants::MASK_GENERIC . ' c',
+            ],
+            array_column($results, TestConstants::FIELD_MESSAGE)
+        );
     }
 
     public function testProcessFileWithTempFile(): void
@@ -117,8 +143,14 @@ final class StreamingProcessorTest extends TestCase
                 $results[] = $result;
             }
 
-            $this->assertCount(3, $results);
-            $this->assertStringContainsString(MaskConstants::MASK_GENERIC, $results[0][TestConstants::FIELD_MESSAGE]);
+            $this->assertSame(
+                [
+                    MaskConstants::MASK_GENERIC . ' line 1',
+                    MaskConstants::MASK_GENERIC . ' line 2',
+                    MaskConstants::MASK_GENERIC . ' line 3',
+                ],
+                array_column($results, TestConstants::FIELD_MESSAGE)
+            );
         } finally {
             unlink($tempFile);
         }
@@ -140,7 +172,13 @@ final class StreamingProcessorTest extends TestCase
 
             $results = iterator_to_array($processor->processFile($tempFile, $lineParser));
 
-            $this->assertCount(2, $results);
+            $this->assertSame(
+                [
+                    MaskConstants::MASK_GENERIC . ' line 1',
+                    MaskConstants::MASK_GENERIC . ' line 2',
+                ],
+                array_column($results, TestConstants::FIELD_MESSAGE)
+            );
         } finally {
             unlink($tempFile);
         }
@@ -179,9 +217,10 @@ final class StreamingProcessorTest extends TestCase
 
             $this->assertSame(2, $count);
 
-            $output = file_get_contents($outputFile);
-            $this->assertNotFalse($output);
-            $this->assertStringContainsString(MaskConstants::MASK_GENERIC, $output);
+            $this->assertStringEqualsFile(
+                $outputFile,
+                str_replace('test', MaskConstants::MASK_GENERIC, "test line 1\ntest line 2\n")
+            );
         } finally {
             unlink($outputFile);
         }
@@ -277,5 +316,199 @@ final class StreamingProcessorTest extends TestCase
         }
 
         $this->assertSame(500, $count);
+    }
+
+    /**
+     * @return \Generator<int, array{message: string, context: array<string, mixed>}>
+     */
+    private function readLines(string $path): \Generator
+    {
+        foreach (new \SplFileObject($path) as $line) {
+            if (is_string($line) && $line !== '') {
+                yield [TestConstants::FIELD_MESSAGE => rtrim($line, "\n"), 'context' => []];
+            }
+        }
+    }
+
+    /**
+     * Opening the output first used to empty the log before it was read.
+     */
+    public function testAFileCanBeMaskedInPlace(): void
+    {
+        $directory = sys_get_temp_dir() . '/gdpr-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        $file = $directory . '/app.log';
+        file_put_contents($file, "a test\nb test\nc\n");
+        chmod($file, 0o640);
+        $inode = fileinode($file);
+
+        try {
+            $count = new StreamingProcessor($this->createOrchestrator(), 1)->processToFile(
+                $this->readLines($file),
+                $file,
+                static fn(array $record): string => $record[TestConstants::FIELD_MESSAGE]
+            );
+            clearstatcache();
+
+            $mask = MaskConstants::MASK_GENERIC;
+            $this->assertSame(3, $count);
+            $this->assertStringEqualsFile($file, "a {$mask}\nb {$mask}\nc\n");
+            $this->assertSame(0o640, (int) fileperms($file) & 0o777);
+            // A process that has the log open would go on writing to a replaced file
+            $this->assertSame($inode, fileinode($file));
+            $this->assertSame([$file], glob($directory . '/{,.}[!.]*', GLOB_BRACE));
+        } finally {
+            unlink($file);
+            rmdir($directory);
+        }
+    }
+
+    public function testTheOldFileSurvivesAFailure(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'gdpr');
+        file_put_contents($file, "keep me\n");
+
+        try {
+            new StreamingProcessor($this->createOrchestrator())->processToFile(
+                $this->readLines($file),
+                $file,
+                static fn(): never => throw new \RuntimeException('formatter failed')
+            );
+            $this->fail('The exception must reach the caller');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('formatter failed', $e->getMessage());
+            $this->assertStringEqualsFile($file, "keep me\n");
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function testAFullDiskIsReported(): void
+    {
+        if (!is_writable('/dev/full')) {
+            $this->markTestSkipped('Needs /dev/full');
+        }
+
+        $this->expectException(StreamingOperationFailedException::class);
+        $this->expectExceptionMessageIsOrContains('Cannot write output file');
+
+        new StreamingProcessor($this->createOrchestrator())->processToFile(
+            [[TestConstants::FIELD_MESSAGE => 'x', 'context' => []]],
+            '/dev/full',
+            static fn(array $record): string => $record[TestConstants::FIELD_MESSAGE]
+        );
+    }
+
+    public function testOtherFieldsAreKeptAndMasked(): void
+    {
+        $record = [
+            'level' => 'ERROR',
+            TestConstants::FIELD_MESSAGE => 'clean',
+            'context' => [],
+            'extra' => ['url' => TestConstants::PATH_TEST],
+        ];
+
+        $results = iterator_to_array(
+            new StreamingProcessor($this->createOrchestrator())->processStream([$record])
+        );
+
+        $this->assertEquals(
+            [['extra' => ['url' => '/' . MaskConstants::MASK_GENERIC]] + $record],
+            $results
+        );
+    }
+
+    /**
+     * These fields used to be dropped, so a rule that names a value must also remove it here.
+     */
+    public function testFieldRulesApplyToEveryPartOfARecord(): void
+    {
+        $orchestrator = new MaskingOrchestrator(
+            [],
+            [
+                TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::remove(),
+                'extra.name' => FieldMaskConfig::replace('[NAME]'),
+            ],
+            ['token' => static fn(): string => '[TOKEN]']
+        );
+        $secrets = [TestConstants::CONTEXT_PASSWORD => 'hunter2', 'token' => 'abc'];
+
+        $results = iterator_to_array(new StreamingProcessor($orchestrator)->processStream([
+            [TestConstants::FIELD_MESSAGE => 'x', 'context' => $secrets]
+            + $secrets
+            + ['extra' => $secrets + ['name' => 'Jane']],
+        ]));
+
+        $this->assertEquals(
+            [[
+                TestConstants::FIELD_MESSAGE => 'x',
+                'context' => ['token' => '[TOKEN]'],
+                'token' => '[TOKEN]',
+                'extra' => ['token' => '[TOKEN]', 'name' => '[NAME]'],
+            ]],
+            $results
+        );
+    }
+
+    public function testStatisticsCountOnlyRealChangesAndErrors(): void
+    {
+        $orchestrator = new MaskingOrchestrator(
+            [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC],
+            arrayAccessorFactory: ArrayAccessorFactory::withCallable(
+                static fn(array $data): DotArrayAccessor => isset($data['broken'])
+                    ? throw new \RuntimeException('broken')
+                    : new DotArrayAccessor($data)
+            )
+        );
+
+        $statistics = new StreamingProcessor($orchestrator)->getStatistics([
+            ['level' => 'INFO', TestConstants::FIELD_MESSAGE => 'clean', 'context' => []],
+            [TestConstants::FIELD_MESSAGE => 'a test', 'context' => []],
+            [TestConstants::FIELD_MESSAGE => 'x', 'context' => ['broken' => true]],
+        ]);
+
+        $this->assertSame(
+            ['processed' => 3, TestConstants::DATA_MASKED => 1, 'errors' => 1],
+            $statistics
+        );
+    }
+
+    public function testEachChunkIsAuditedOnce(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            2,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+            }
+        );
+
+        $record = [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+        iterator_to_array($processor->processStream([$record, $record, $record]), false);
+
+        $this->assertSame(
+            [['streaming.processed', 2, 2], ['streaming.processed', 1, 1]],
+            $calls
+        );
+    }
+
+    public function testAnUnfinishedChunkIsAuditedWithTheNumberOfMaskedRecords(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            3,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+            }
+        );
+        $record = [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+
+        $stream = $processor->processStream([$record, $record, $record]);
+        $stream->current();
+        unset($stream);
+
+        $this->assertSame([['streaming.processed', 3, 1]], $calls);
     }
 }
