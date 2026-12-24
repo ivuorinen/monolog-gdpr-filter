@@ -9,6 +9,7 @@ use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
 use Ivuorinen\MonologGdprFilter\Audit\StructuredAuditLogger;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
@@ -72,17 +73,25 @@ final class StructuredAuditLoggerTest extends TestCase
 
     public function testLogWithContext(): void
     {
-        $logger = new StructuredAuditLogger($this->createBaseLogger());
-        $context = AuditContext::success(AuditContext::OP_REGEX, 5.0);
+        $contexts = [];
+        $logger = new StructuredAuditLogger(
+            static function (mixed ...$arguments) use (&$contexts): void {
+                $contexts[] = $arguments[3] ?? [];
+            },
+            includeTimestamp: false
+        );
 
         $logger->log(
             TestConstants::FIELD_USER_EMAIL,
             TestConstants::EMAIL_JOHN,
             TestConstants::MASK_MASKED_BRACKETS,
-            $context
+            AuditContext::success(AuditContext::OP_REGEX, 5.0)
         );
 
-        $this->assertCount(1, $this->logs);
+        $this->assertCount(1, $contexts);
+        $this->assertSame(AuditContext::OP_REGEX, $contexts[0]['operation_type']);
+        $this->assertSame(AuditContext::STATUS_SUCCESS, $contexts[0]['status']);
+        $this->assertSame(['duration_ms' => 5.0], $contexts[0]['metadata']);
     }
 
     public function testLogSuccess(): void
@@ -222,5 +231,41 @@ final class StructuredAuditLoggerTest extends TestCase
         $logger->log('test', 'original', TestConstants::DATA_MASKED);
 
         $this->assertCount(1, $this->logs);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function wrapperProvider(): array
+    {
+        return ['directly' => [false], 'through the rate limiter' => [true]];
+    }
+
+    /**
+     * The class exists for this context, but used to throw it away.
+     */
+    #[DataProvider('wrapperProvider')]
+    public function testTheContextReachesTheWrappedLogger(bool $rateLimited): void
+    {
+        $calls = [];
+        $base = function (mixed ...$arguments) use (&$calls): void {
+            $calls[] = $arguments;
+        };
+        $logger = new StructuredAuditLogger(
+            $rateLimited ? new RateLimitedAuditLogger($base) : $base
+        );
+
+        $logger->logFailure('field', 'a', 'regex', ErrorContext::create('timeout', 'Too slow'), 2);
+        $logger->log('field', 'a', 'b');
+
+        $this->assertSame(['field', 'a', 'b'], $calls[1]);
+        $this->assertCount(4, $calls[0]);
+
+        $context = $calls[0][3];
+        $this->assertIsArray($context);
+        $this->assertSame('regex', $context['operation_type']);
+        $this->assertSame(2, $context['attempt_number']);
+        $this->assertStringContainsString('Too slow', (string) json_encode($context['error']));
+        $this->assertArrayHasKey('timestamp', $context['metadata'] ?? []);
     }
 }
