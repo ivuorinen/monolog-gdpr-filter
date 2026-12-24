@@ -12,6 +12,9 @@ use Monolog\LogRecord;
 use Monolog\Level;
 use Ivuorinen\MonologGdprFilter\Strategies\ConditionalMaskingStrategy;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
+use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
 
 /**
@@ -54,7 +57,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
         $logRecord = $this->createLogRecord();
 
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord)
+        );
     }
 
     public function testConditionThrowingExceptionInAndLogic(): void
@@ -78,13 +83,14 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
             },
         ];
 
-        // AND logic - exception should cause condition to fail, masking not applied
+        // A condition that cannot answer counts as met, as in GdprProcessor
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, true);
 
         $logRecord = $this->createLogRecord();
 
-        // Should not apply because one condition threw exception
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord)
+        );
     }
 
     public function testConditionThrowingExceptionInOrLogic(): void
@@ -108,13 +114,13 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
             fn(LogRecord $record): bool => true,
         ];
 
-        // OR logic - exception ignored, other condition can still pass
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, false);
 
         $logRecord = $this->createLogRecord();
 
-        // Should apply because at least one condition is true (exception ignored)
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $logRecord)
+        );
     }
 
     public function testGetWrappedStrategy(): void
@@ -144,7 +150,6 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
     {
         $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
 
-        // forLevels expects level names as strings
         $strategy = ConditionalMaskingStrategy::forLevels(
             $wrappedStrategy,
             ['Error', 'Warning', 'Critical']
@@ -218,5 +223,63 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
         $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $prodRecord));
         $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $devRecord));
         $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $noContextRecord));
+    }
+
+    public function testAThrowingConditionIsEnoughForOrLogic(): void
+    {
+        $strategy = new ConditionalMaskingStrategy(
+            new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]),
+            [
+                'false' => static fn(LogRecord $record): bool => $record->message === 'other',
+                'broken' => static fn(): never => throw new TestException('Condition failed'),
+            ],
+            false
+        );
+
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $this->createLogRecord())
+        );
+    }
+
+    /**
+     * @return array<string, array{Level|string|int}>
+     */
+    public static function levelProvider(): array
+    {
+        return [
+            'enum, as in the README' => [Level::Error],
+            'name' => ['Error'],
+            'upper case' => ['ERROR'],
+            'lower case' => ['error'],
+            'value' => [400],
+        ];
+    }
+
+    /**
+     * A level that never matches turns masking off, so every way to write it has to work.
+     */
+    #[DataProvider('levelProvider')]
+    public function testEveryFormOfALevelMatches(Level|string|int $level): void
+    {
+        $strategy = ConditionalMaskingStrategy::forLevels(
+            new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]),
+            [$level]
+        );
+        $rule = ConditionalRuleFactory::createLevelBasedRule([$level]);
+        $error = $this->createLogRecord(level: Level::Error);
+        $info = $this->createLogRecord(level: Level::Info);
+
+        $this->assertTrue($strategy->shouldApply('secret', 'field', $error));
+        $this->assertFalse($strategy->shouldApply('secret', 'field', $info));
+        $this->assertTrue($rule($error));
+        $this->assertFalse($rule($info));
+    }
+
+    public function testAnUnknownLevelIsRejectedWhenTheRuleIsCreated(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('Unknown log level');
+
+        ConditionalRuleFactory::createLevelBasedRule(['Eror']);
     }
 }

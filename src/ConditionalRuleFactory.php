@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter;
 
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Closure;
+use InvalidArgumentException;
+use Monolog\Level;
+use Monolog\Logger;
 use Monolog\LogRecord;
 
 /**
@@ -28,13 +32,41 @@ final class ConditionalRuleFactory
     /**
      * Create a conditional rule based on log level.
      *
-     * @param array<string> $levels Log levels that should trigger masking
+     * Accepts every form that Monolog accepts: Level::Error, 'Error', 'ERROR', 'error' and 400.
+     * Comparing names instead made a rule with Level::Error or 'ERROR' match no record at all,
+     * and a rule that does not match turns masking off.
+     *
+     * @param array<Level|string|int> $levels Log levels that should trigger masking
+     *
+     * @throws InvalidConfigurationException When a level does not exist
      *
      * @psalm-return Closure(LogRecord):bool
      */
     public static function createLevelBasedRule(array $levels): Closure
     {
-        return fn(LogRecord $record): bool => in_array($record->level->name, $levels, true);
+        $wanted = array_map(self::toLevel(...), $levels);
+
+        return static fn(LogRecord $record): bool => in_array($record->level, $wanted, true);
+    }
+
+    /**
+     * Convert one configured level, so that a misspelled name is reported when the rule is created.
+     *
+     * @throws InvalidConfigurationException When the level does not exist
+     */
+    private static function toLevel(Level|string|int $level): Level
+    {
+        try {
+            /** @psalm-suppress ArgumentTypeCoercion - toMonologLevel() rejects unknown values */
+            return Logger::toMonologLevel($level);
+        } catch (InvalidArgumentException $e) {
+            throw InvalidConfigurationException::forParameter(
+                'levels',
+                $level,
+                'Unknown log level',
+                $e
+            );
+        }
     }
 
     /**
