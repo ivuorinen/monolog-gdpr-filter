@@ -7,7 +7,7 @@ namespace Tests\Strategies;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\Strategies\CallbackMaskingStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -59,7 +59,7 @@ final class CallbackMaskingStrategyTest extends TestCase
     public function testMaskThrowsOnCallbackException(): void
     {
         $callback = function (): never {
-            throw new RuleExecutionException('Callback failed');
+            throw new GdprProcessorException('Callback failed');
         };
         $strategy = new CallbackMaskingStrategy(TestConstants::FIELD_USER_DATA, $callback);
         $record = $this->createLogRecord();

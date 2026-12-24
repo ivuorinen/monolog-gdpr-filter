@@ -10,7 +10,6 @@ use Generator;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
@@ -382,8 +381,7 @@ class CriticalBugRegressionTest extends TestCase
                  * @return never
                  */
                 function (): void {
-                    throw RuleExecutionException::forConditionalRule(
-                        'failing_rule',
+                    throw new GdprProcessorException(
                         'Database connection failed: host=sensitive.db.com user=secret_user password=secret123'
                     );
                 }

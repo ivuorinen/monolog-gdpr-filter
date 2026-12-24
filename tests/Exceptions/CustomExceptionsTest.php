@@ -10,8 +10,6 @@ use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
-use Ivuorinen\MonologGdprFilter\Exceptions\AuditLoggingException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RecursionDepthExceededException;
 use RuntimeException;
 
 /**
@@ -207,148 +205,6 @@ class CustomExceptionsTest extends TestCase
         $this->assertStringNotContainsString('property', $exception->getMessage());
     }
 
-    public function testAuditLoggingExceptionCallbackFailed(): void
-    {
-        $exception = AuditLoggingException::callbackFailed(
-            TestConstants::FIELD_USER_EMAIL,
-            'original@example.com',
-            'masked@example.com',
-            'Logger unavailable'
-        );
-
-        $this->assertStringContainsString(
-            "Audit logging callback failed for path '" . TestConstants::FIELD_USER_EMAIL . "'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('Logger unavailable', $exception->getMessage());
-        $this->assertStringContainsString('audit_type: "callback_failure"', $exception->getMessage());
-        $this->assertStringContainsString('original_type: "string"', $exception->getMessage());
-        $this->assertStringContainsString('masked_type: "string"', $exception->getMessage());
-    }
-
-    public function testAuditLoggingExceptionSerializationFailed(): void
-    {
-        $exception = AuditLoggingException::serializationFailed(
-            TestConstants::FIELD_USER_DATA,
-            ['circular' => 'reference'],
-            'Circular reference detected'
-        );
-
-        $this->assertStringContainsString(
-            "Audit data serialization failed for path '" . TestConstants::FIELD_USER_DATA . "'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('Circular reference detected', $exception->getMessage());
-        $this->assertStringContainsString('audit_type: "serialization_failure"', $exception->getMessage());
-    }
-
-    public function testAuditLoggingExceptionRateLimitingFailed(): void
-    {
-        $exception = AuditLoggingException::rateLimitingFailed('general_operations', 55, 50, 'Rate limit exceeded');
-
-        $this->assertStringContainsString(
-            "Rate-limited audit logging failed for operation 'general_operations'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('Rate limit exceeded', $exception->getMessage());
-        $this->assertStringContainsString('current_requests: 55', $exception->getMessage());
-        $this->assertStringContainsString('max_requests: 50', $exception->getMessage());
-    }
-
-    public function testAuditLoggingExceptionInvalidConfiguration(): void
-    {
-        $config = ['invalid_key' => 'invalid_value'];
-        $exception = AuditLoggingException::invalidConfiguration('Missing required key', $config);
-
-        $this->assertStringContainsString(
-            'Invalid audit logger configuration: Missing required key',
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString(
-            'audit_type: "configuration_error"',
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('config:', $exception->getMessage());
-    }
-
-    public function testAuditLoggingExceptionLoggerCreationFailed(): void
-    {
-        $exception = AuditLoggingException::loggerCreationFailed('file_logger', 'Directory not writable');
-
-        $this->assertStringContainsString(
-            "Audit logger creation failed for type 'file_logger'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('Directory not writable', $exception->getMessage());
-        $this->assertStringContainsString('audit_type: "logger_creation_failure"', $exception->getMessage());
-    }
-
-    public function testRecursionDepthExceededExceptionDepthExceeded(): void
-    {
-        $exception = RecursionDepthExceededException::depthExceeded(105, 100, 'user.deep.nested.field');
-
-        $this->assertStringContainsString(
-            'Maximum recursion depth of 100 exceeded (current: 105)',
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString("at path 'user.deep.nested.field'", $exception->getMessage());
-        $this->assertStringContainsString('error_type: "depth_exceeded"', $exception->getMessage());
-        $this->assertStringContainsString('current_depth: 105', $exception->getMessage());
-        $this->assertStringContainsString('max_depth: 100', $exception->getMessage());
-    }
-
-    public function testRecursionDepthExceededExceptionCircularReference(): void
-    {
-        $exception = RecursionDepthExceededException::circularReferenceDetected('user.self_reference', 50, 100);
-
-        $this->assertStringContainsString(
-            "Potential circular reference detected at path 'user.self_reference'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('depth: 50/100', $exception->getMessage());
-        $this->assertStringContainsString('error_type: "circular_reference"', $exception->getMessage());
-    }
-
-    public function testRecursionDepthExceededExceptionExtremeNesting(): void
-    {
-        $exception = RecursionDepthExceededException::extremeNesting('array', 95, 100, 'data.nested.array');
-
-        $this->assertStringContainsString(
-            "Extremely deep nesting detected in array at path 'data.nested.array'",
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('depth: 95/100', $exception->getMessage());
-        $this->assertStringContainsString('error_type: "extreme_nesting"', $exception->getMessage());
-        $this->assertStringContainsString('data_type: "array"', $exception->getMessage());
-    }
-
-    public function testRecursionDepthExceededExceptionInvalidConfiguration(): void
-    {
-        $exception = RecursionDepthExceededException::invalidDepthConfiguration(-5, 'Depth cannot be negative');
-
-        $this->assertStringContainsString(
-            'Invalid recursion depth configuration: -5 (Depth cannot be negative)',
-            $exception->getMessage()
-        );
-        $this->assertStringContainsString('error_type: "invalid_configuration"', $exception->getMessage());
-        $this->assertStringContainsString('invalid_depth: -5', $exception->getMessage());
-    }
-
-    public function testRecursionDepthExceededExceptionWithRecommendations(): void
-    {
-        $recommendations = [
-            'Increase maxDepth parameter',
-            'Flatten data structure',
-            'Use pagination for large datasets'
-        ];
-        $exception = RecursionDepthExceededException::withRecommendations(100, 100, 'data.path', $recommendations);
-
-        $this->assertStringContainsString('Recursion depth limit reached', $exception->getMessage());
-        $this->assertStringContainsString('error_type: "depth_with_recommendations"', $exception->getMessage());
-        $this->assertStringContainsString('recommendations:', $exception->getMessage());
-        $this->assertStringContainsString('Increase maxDepth parameter', $exception->getMessage());
-    }
-
     public function testExceptionHierarchy(): void
     {
         $baseException = new GdprProcessorException('Base exception');
@@ -358,27 +214,16 @@ class CustomExceptionsTest extends TestCase
             'input',
             'Failed'
         );
-        $auditException = AuditLoggingException::callbackFailed(
-            'path',
-            'original',
-            TestConstants::DATA_MASKED,
-            'Failed'
-        );
-        $depthException = RecursionDepthExceededException::depthExceeded(10, 5, 'path');
 
         // All should inherit from GdprProcessorException
         $this->assertInstanceOf(GdprProcessorException::class, $baseException);
         $this->assertInstanceOf(GdprProcessorException::class, $regexException);
         $this->assertInstanceOf(GdprProcessorException::class, $maskingException);
-        $this->assertInstanceOf(GdprProcessorException::class, $auditException);
-        $this->assertInstanceOf(GdprProcessorException::class, $depthException);
 
         // All should inherit from \Exception
         $this->assertInstanceOf(Exception::class, $baseException);
         $this->assertInstanceOf(Exception::class, $regexException);
         $this->assertInstanceOf(Exception::class, $maskingException);
-        $this->assertInstanceOf(Exception::class, $auditException);
-        $this->assertInstanceOf(Exception::class, $depthException);
     }
 
     public function testExceptionChaining(): void

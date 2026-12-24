@@ -17,7 +17,6 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
@@ -223,8 +222,7 @@ class ComprehensiveValidationTest extends TestCase
                          * @return never
                          */
                         function () use ($sensitiveMessage): void {
-                            throw RuleExecutionException::forConditionalRule(
-                                'test_rule',
+                            throw new GdprProcessorException(
                                 $sensitiveMessage
                             );
                         }

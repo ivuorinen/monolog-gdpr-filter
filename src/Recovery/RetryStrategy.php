@@ -8,7 +8,6 @@ use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RecursionDepthExceededException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Throwable;
 
@@ -139,11 +138,6 @@ final class RetryStrategy implements RecoveryStrategy
     #[\Override]
     public function isRecoverable(Throwable $error): bool
     {
-        // These errors indicate permanent failures that won't recover with retry
-        if ($error instanceof RecursionDepthExceededException) {
-            return false;
-        }
-
         // Some MaskingOperationFailedException errors are non-recoverable
         if ($error instanceof MaskingOperationFailedException) {
             $message = $error->getMessage();

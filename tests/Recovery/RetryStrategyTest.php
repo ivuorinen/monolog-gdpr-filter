@@ -6,7 +6,6 @@ namespace Tests\Recovery;
 
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RecursionDepthExceededException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Recovery\FailureMode;
 use Ivuorinen\MonologGdprFilter\Recovery\RecoveryResult;
@@ -180,21 +179,17 @@ final class RetryStrategyTest extends TestCase
         $attemptCount = 0;
         $operation = function () use (&$attemptCount): never {
             $attemptCount++;
-            throw RecursionDepthExceededException::depthExceeded(100, 50, 'path');
+            throw MaskingOperationFailedException::regexMaskingFailed(
+                TestConstants::PATTERN_TEST,
+                'input',
+                'Pattern compilation failed'
+            );
         };
 
         $result = $strategy->execute($operation, 'original', 'test.path');
 
         $this->assertSame(1, $attemptCount);
         $this->assertTrue($result->usedFallback());
-    }
-
-    public function testIsRecoverableWithRecursionDepthException(): void
-    {
-        $strategy = new RetryStrategy();
-        $exception = RecursionDepthExceededException::depthExceeded(100, 50, 'path');
-
-        $this->assertFalse($strategy->isRecoverable($exception));
     }
 
     public function testIsRecoverableWithPatternCompilationError(): void

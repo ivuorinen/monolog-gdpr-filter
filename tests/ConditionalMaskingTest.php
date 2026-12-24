@@ -7,7 +7,7 @@ namespace Tests;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\LogRecord;
 use Monolog\Level;
@@ -393,7 +393,7 @@ class ConditionalMaskingTest extends TestCase
              * @return never
              */
             function (): void {
-                throw RuleExecutionException::forConditionalRule('test_error_rule', 'Rule error');
+                throw new GdprProcessorException('Rule error');
             };
 
         $processor = $this->createProcessor(

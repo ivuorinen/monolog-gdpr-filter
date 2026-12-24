@@ -7,7 +7,6 @@ namespace Tests;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -188,7 +187,7 @@ final class ContextProcessorTest extends TestCase
 
         $regexProcessor = fn(string $val): string => $val;
         $callback = function (): never {
-            throw new RuleExecutionException('Callback error');
+            throw new GdprProcessorException('Callback error');
         };
 
         $processor = new ContextProcessor(

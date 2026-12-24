@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -61,7 +61,7 @@ final class GdprProcessorConditionalRulesTest extends TestCase
             dataTypeMasks: [],
             conditionalRules: [
                 'error_rule' => function (): never {
-                    throw new RuleExecutionException('Rule failed');
+                    throw new GdprProcessorException('Rule failed');
                 },
             ]
         );
@@ -123,7 +123,7 @@ final class GdprProcessorConditionalRulesTest extends TestCase
             dataTypeMasks: [],
             conditionalRules: [
                 'sensitive_error' => function (): never {
-                    throw new RuleExecutionException('Error with password=secret123 in message');
+                    throw new GdprProcessorException('Error with password=secret123 in message');
                 },
             ]
         );
