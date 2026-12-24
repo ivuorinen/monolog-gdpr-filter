@@ -35,6 +35,69 @@ final class UpgradeRegressionTest extends TestCase
     private const string TOKEN = 'this-is-not-a-real-api-key';
 
     /**
+     * @return array<string, array{array<string, string>, array<string, string>, string, string}>
+     */
+    public static function jsonProvider(): array
+    {
+        $secret = ['/"secret":"[^"]+"/' => '"secret":"-"'];
+
+        return [
+            'spaces hide a match' => [
+                $secret,
+                [],
+                'login {"user": "x", "secret": "hunter2"}',
+                'login {"user":"x","secret":"-"}',
+            ],
+            'an escape hides a match' => [
+                DefaultPatterns::get(),
+                [],
+                '{"john\u0040example.com": 1}',
+                '{"' . Mask::MASK_EMAIL . '":1}',
+            ],
+            'a repeated key hides a value' => [
+                [],
+                ['string' => Mask::MASK_STRING],
+                '{"name":"John Smith","name":5}',
+                '{"name":5}',
+            ],
+            'nothing to hide' => [
+                $secret,
+                [],
+                '{"a": 10.0, "b": 12345678901234567890}',
+                '{"a": 10.0, "b": 12345678901234567890}',
+            ],
+            'a pattern for a large number' => [
+                ['/"account":\d+/' => '"account":0'],
+                ['string' => Mask::MASK_STRING],
+                '{"account": 12345678901234567890, "name": "Jane"}',
+                '{"account":0,"name":"' . Mask::MASK_STRING . '"}',
+            ],
+            'a masked large number' => [
+                [],
+                ['double' => '0'],
+                '{"account": 12345678901234567890}',
+                '{"account":0.0}',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $patterns
+     * @param array<string, string> $typeMasks
+     */
+    #[DataProvider('jsonProvider')]
+    public function testJsonIsKeptAsWrittenOnlyWhenNothingIsHidden(
+        array $patterns,
+        array $typeMasks,
+        string $message,
+        string $expected
+    ): void {
+        $orchestrator = new MaskingOrchestrator($patterns, dataTypeMasks: $typeMasks);
+
+        $this->assertSame($expected, $orchestrator->regExpMessage($message));
+    }
+
+    /**
      * @return array<string, array{string, string, string}>
      */
     public static function repeatedGroupProvider(): array

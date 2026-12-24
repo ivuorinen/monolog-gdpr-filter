@@ -6,9 +6,11 @@ namespace Tests;
 
 use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
+use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\Level;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestHelpers;
 use Tests\TestConstants;
@@ -220,10 +222,6 @@ class JsonMaskingTest extends TestCase
         $this->assertNotEmpty($jsonMaskingLogs);
 
         $jsonLog = reset($jsonMaskingLogs);
-        if (!is_array($jsonLog)) {
-            $this->fail('No json_masked audit log found');
-        }
-
         $this->assertStringContainsString(TestConstants::EMAIL_TEST, (string) $jsonLog['original']);
         $this->assertStringContainsString(
             MaskConstants::MASK_EMAIL,
@@ -373,8 +371,8 @@ class JsonMaskingTest extends TestCase
         $message = 'Malformed after processing: {"valid": true}';
         $result = $processor->regExpMessage($message);
 
-        // Should process normally
-        $this->assertStringContainsString('{"valid":true}', $result);
+        // Nothing to mask, so the text stays as it was written
+        $this->assertSame($message, $result);
 
         // No error logs should be generated for valid JSON
         $errorLogs = array_filter($auditLogs, fn(array $log): bool => str_contains($log['path'], 'error'));
@@ -439,9 +437,7 @@ class JsonMaskingTest extends TestCase
         $result = $processor->regExpMessage($message);
 
         // Empty JSON structures should remain as-is
-        $this->assertStringContainsString('{}', $result);
-        $this->assertStringContainsString('[]', $result);
-        $this->assertStringContainsString('{"empty":{}}', $result);
+        $this->assertSame($message, $result);
     }
 
     public function testJsonWithNullValues(): void
@@ -460,5 +456,73 @@ class JsonMaskingTest extends TestCase
         $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[TestConstants::CONTEXT_EMAIL]);
         $this->assertNull($extractedJson['optional']);
         $this->assertEquals('', $extractedJson['empty']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function harmlessJsonProvider(): array
+    {
+        return [
+            'large integer' => ['id {"id": 12345678901234567890}'],
+            'zero fraction' => ['price {"price": 10.0}'],
+            'spacing' => ['spaced {  "a" :  [1 , 2] }'],
+        ];
+    }
+
+    #[DataProvider('harmlessJsonProvider')]
+    public function testJsonWithoutSensitiveDataIsNotRewritten(string $message): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+
+        $this->assertSame($message, $processor->regExpMessage($message));
+    }
+
+    public function testMaskedJsonKeepsLargeIntegersAndFractions(): void
+    {
+        $processor = $this->createProcessor([
+            TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL,
+        ]);
+
+        $this->assertSame(
+            '{"id":12345678901234567890,"price":10.0,"mail":"' . MaskConstants::MASK_EMAIL . '"}',
+            $processor->regExpMessage(
+                '{"id": 12345678901234567890, "price": 10.0, "mail": "'
+                . TestConstants::EMAIL_TEST . '"}'
+            )
+        );
+    }
+
+    /**
+     * Scanning from every bracket took quadratic time: this input kept a worker busy for hours.
+     */
+    public function testUnbalancedBracketsAreScannedInOnePass(): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+        $noise = str_repeat('[{"', 50000);
+
+        $this->assertSame($noise, $processor->regExpMessage($noise));
+    }
+
+    public function testJsonAfterAnUnbalancedBracketIsStillMasked(): void
+    {
+        $processor = $this->createProcessor(dataTypeMasks: ['integer' => '0']);
+
+        $this->assertSame(
+            '[ open "quote {"n":0} { [0]',
+            $processor->regExpMessage('[ open "quote {"n":5} { [5]')
+        );
+    }
+
+    public function testABraceInsideAStringDoesNotEndTheJson(): void
+    {
+        $processor = $this->createProcessor(
+            dataTypeMasks: ['integer' => MaskConstants::MASK_INT]
+        );
+
+        $this->assertSame(
+            '{"a":"}","n":"' . MaskConstants::MASK_INT . '"}',
+            $processor->regExpMessage('{"a":"}","n":5}')
+        );
     }
 }

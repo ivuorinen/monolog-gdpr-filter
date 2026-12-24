@@ -6,6 +6,7 @@ namespace Tests;
 
 use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\JsonMasker;
+use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -132,8 +133,8 @@ final class JsonMaskerEnhancedTest extends TestCase
         $json = TestConstants::JSON_KEY_VALUE;
         $result = $masker->processCandidate($json);
 
-        // Should return original when encoding fails
-        $this->assertSame($json, $result);
+        // Masking changed something, so the original must not come back
+        $this->assertSame('"' . MaskConstants::MASK_REDACTED . '"', $result);
     }
 
     public function testFixEmptyObjectsWithNoEmptyObjects(): void
