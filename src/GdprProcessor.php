@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Ivuorinen\MonologGdprFilter;
 
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
@@ -107,8 +109,12 @@ class GdprProcessor implements ProcessorInterface
     /**
      * Process a log record to mask sensitive information.
      *
+     * Field paths and callbacks address the context. The extra data that other processors add is
+     * masked with the patterns and data type masks. Monolog runs the processor that was pushed
+     * last first, so push this one before the processors whose output it has to mask.
+     *
      * @param LogRecord $record The log record to process
-     * @return LogRecord The processed log record with masked message and context
+     * @return LogRecord The processed log record with masked message, context and extra data
      */
     #[\Override]
     public function __invoke(LogRecord $record): LogRecord
@@ -121,7 +127,15 @@ class GdprProcessor implements ProcessorInterface
         // Delegate to orchestrator
         $result = $this->orchestrator->process($record->message, $record->context);
 
-        return $record->with(message: $result['message'], context: $result['context']);
+        return $record->with(
+            message: $result['message'],
+            context: $result['context'],
+            extra: $this->orchestrator->getRecursiveProcessor()->processContext(
+                $record->extra,
+                [],
+                'extra'
+            )
+        );
     }
 
     /**

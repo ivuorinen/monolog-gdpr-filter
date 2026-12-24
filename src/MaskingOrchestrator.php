@@ -7,6 +7,7 @@ namespace Ivuorinen\MonologGdprFilter;
 use Error;
 use Throwable;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 
 /**
  * Coordinates masking operations across different processors.
@@ -23,7 +24,6 @@ use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
  */
 final class MaskingOrchestrator
 {
-    private readonly DataTypeMasker $dataTypeMasker;
     private readonly JsonMasker $jsonMasker;
     private readonly ContextProcessor $contextProcessor;
     private readonly RecursiveProcessor $recursiveProcessor;
@@ -42,6 +42,8 @@ final class MaskingOrchestrator
      * @param int $maxDepth Maximum recursion depth for nested structures
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
      * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
+     *
+     * The parameters are not validated here. Use create() for that.
      */
     public function __construct(
         private readonly array $patterns,
@@ -60,18 +62,18 @@ final class MaskingOrchestrator
         $this->arrayAccessorFactory = $arrayAccessorFactory ?? ArrayAccessorFactory::default();
 
         // Initialize data type masker
-        $this->dataTypeMasker = new DataTypeMasker($dataTypeMasks, $this->audit(...));
+        $dataTypeMasker = new DataTypeMasker($dataTypeMasks, $this->audit(...));
 
         // Initialize recursive processor for data structure processing
         $this->recursiveProcessor = new RecursiveProcessor(
             $this->regExpMessage(...),
-            $this->dataTypeMasker,
+            $dataTypeMasker,
             $this->audit(...),
-            $maxDepth
+            $maxDepth,
+            $fieldPaths !== [] || $customCallbacks !== []
         );
 
         // Initialize JSON masker with recursive mask callback
-        /** @psalm-suppress InvalidArgument - recursiveMask is intentionally impure due to audit logging */
         $this->jsonMasker = new JsonMasker(
             $this->recursiveProcessor->recursiveMask(...),
             $this->audit(...)
@@ -97,7 +99,7 @@ final class MaskingOrchestrator
      * @param array<string,string> $dataTypeMasks Type-based masking
      * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
      *
-     * @throws \InvalidArgumentException When any parameter is invalid
+     * @throws InvalidConfigurationException When any parameter is invalid
      */
     public static function create(
         array $patterns,
@@ -170,18 +172,7 @@ final class MaskingOrchestrator
             );
         }
 
-        if ($this->fieldPaths !== [] || $this->customCallbacks !== []) {
-            $context = $accessor->all();
-            // Apply data type masking to the entire context after field/callback processing
-            return $this->dataTypeMasker->applyToContext(
-                $context,
-                $processedFields,
-                '',
-                $this->recursiveProcessor->recursiveMask(...)
-            );
-        }
-
-        return $this->recursiveProcessor->recursiveMask($context, 0);
+        return $this->recursiveProcessor->processContext($accessor->all(), $processedFields);
     }
 
     /**

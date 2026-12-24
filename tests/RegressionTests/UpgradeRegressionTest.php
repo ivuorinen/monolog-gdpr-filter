@@ -86,6 +86,29 @@ final class UpgradeRegressionTest extends TestCase
     }
 
     /**
+     * With a field rule the string mask came first. A pattern that finds only a part of the text
+     * must not leave the rest of it readable.
+     */
+    public function testAStringMaskHidesTheWholeTextWhenAFieldRuleExists(): void
+    {
+        $patterns = [TestConstants::PATTERN_DIGITS => '#'];
+        $masks = ['string' => Mask::MASK_STRING];
+        $context = ['note' => 'Jane 12', 'list' => ['Jane 34']];
+
+        $with = new MaskingOrchestrator($patterns, ['other' => '[O]'], dataTypeMasks: $masks);
+        $without = new MaskingOrchestrator($patterns, dataTypeMasks: $masks);
+
+        $this->assertSame(
+            ['note' => Mask::MASK_STRING, 'list' => [Mask::MASK_STRING]],
+            $with->processContext($context)
+        );
+        $this->assertSame(
+            ['note' => 'Jane #', 'list' => ['Jane #']],
+            $without->processContext($context)
+        );
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function defaultPatternProvider(): array
@@ -106,5 +129,25 @@ final class UpgradeRegressionTest extends TestCase
             $expected,
             new GdprProcessor(DefaultPatterns::get())->regExpMessage($value)
         );
+    }
+
+    /**
+     * Monolog prints only the class name of such an object, so a copy must not show more.
+     */
+    public function testAnObjectOfAMissingClassDoesNotShowItsOtherProperties(): void
+    {
+        $data = sprintf(
+            'O:7:"Missing":2:{s:4:"name";s:10:"Jane Smith";s:4:"mail";s:%d:"%s";}',
+            strlen(TestConstants::EMAIL_TEST),
+            TestConstants::EMAIL_TEST
+        );
+        $object = unserialize($data);
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $object);
+
+        $processor = new GdprProcessor(DefaultPatterns::get());
+        $record = $processor($this->createLogRecord('x', ['value' => $object]));
+
+        $this->assertStringNotContainsString('Jane', new LineFormatter()->format($record));
+        $this->assertSame(Mask::MASK_REDACTED, $record->context['value']);
     }
 }

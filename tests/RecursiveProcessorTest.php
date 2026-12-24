@@ -55,8 +55,8 @@ final class RecursiveProcessorTest extends TestCase
         $data = ['level1' => ['level2' => ['level3' => 'value']]];
         $result = $processor->processArrayData($data, 2);
 
-        // Should return unmodified data at max depth
-        $this->assertSame($data, $result);
+        // Data nobody has checked must not be returned
+        $this->assertSame([MaskConstants::MASK_REDACTED], $result);
         // Should log the depth limit
         $this->assertCount(1, $auditLog);
         $this->assertSame('max_depth_reached', $auditLog[0]['path']);
@@ -92,13 +92,12 @@ final class RecursiveProcessorTest extends TestCase
         $this->assertSame('*** value 1499', $result['key1499']);
     }
 
-    public function testProcessLargeArrayTriggersGarbageCollection(): void
+    public function testProcessLargeArrayKeepsEveryItem(): void
     {
         $regexProcessor = fn(string $val): string => $val;
         $dataTypeMasker = new DataTypeMasker([]);
         $processor = new RecursiveProcessor($regexProcessor, $dataTypeMasker, null, 10);
 
-        // Create an array with more than 10000 items to trigger gc
         $data = [];
         for ($i = 0; $i < 11000; $i++) {
             $data['key' . $i] = 'value' . $i;
@@ -236,8 +235,7 @@ final class RecursiveProcessorTest extends TestCase
         $data = ['test'];
         $result = $processor->processArrayData($data, 2);
 
-        // Should return data without throwing
-        $this->assertSame($data, $result);
+        $this->assertSame([MaskConstants::MASK_REDACTED], $result);
     }
 
     public function testProcessArrayDataChoosesLargeArrayPath(): void
@@ -266,5 +264,31 @@ final class RecursiveProcessorTest extends TestCase
         $result = $processor->processArrayData($data, 0);
 
         $this->assertCount(1000, $result);
+    }
+
+    /**
+     * Each level used to be visited twice when nothing changed, so 60 levels never finished.
+     */
+    public function testRecursiveArrayMaskVisitsEachLevelOnce(): void
+    {
+        $calls = 0;
+        $data = ['text' => 'plain'];
+        for ($level = 0; $level < 60; $level++) {
+            $data = ['child' => $data];
+        }
+
+        $processor = new RecursiveProcessor(
+            static function (string $value) use (&$calls): string {
+                $calls++;
+
+                return $value;
+            },
+            new DataTypeMasker(['array' => 'recursive']),
+            null,
+            100
+        );
+
+        $this->assertSame($data, $processor->processContext($data));
+        $this->assertSame(1, $calls);
     }
 }

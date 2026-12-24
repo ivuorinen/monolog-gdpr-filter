@@ -54,6 +54,14 @@ final class DataTypeMasker
     }
 
     /**
+     * Tell whether a mask is configured for the type of a value.
+     */
+    public function hasMaskFor(mixed $value): bool
+    {
+        return isset($this->dataTypeMasks[gettype($value)]);
+    }
+
+    /**
      * Apply data type-based masking to a value.
      *
      * @param mixed $value The value to mask.
@@ -138,6 +146,9 @@ final class DataTypeMasker
 
     /**
      * Apply data type masking to an entire context structure.
+     *
+     * The processor does not call this any more. RecursiveProcessor::processContext() replaces it
+     * and also respects the depth limit and the array mask, which this traversal ignores.
      *
      * @param array<mixed> $context
      * @param array<string> $processedFields Array of field paths already processed

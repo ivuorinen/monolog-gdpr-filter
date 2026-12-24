@@ -290,8 +290,13 @@ class SecurityRegressionTest extends TestCase
         $endTime = microtime(true);
         $endMemory = memory_get_usage(true);
 
-        // Should complete without excessive resource usage
-        $this->assertInstanceOf(LogRecord::class, $result);
+        // Everything below the limit is replaced, so the value cannot get through
+        $expected = [MaskConstants::MASK_REDACTED];
+        for ($i = 0; $i < 10; $i++) {
+            $expected = ['level' => $expected];
+        }
+
+        $this->assertSame($expected, $result->context);
         $this->assertLessThan(0.5, $endTime - $startTime, 'Deep nesting should not cause excessive processing time');
         $this->assertLessThan(
             50 * 1024 * 1024,
@@ -334,7 +339,11 @@ class SecurityRegressionTest extends TestCase
         $endTime = microtime(true);
         $endMemory = memory_get_usage(true);
 
-        $this->assertInstanceOf(LogRecord::class, $result);
+        $this->assertSame(
+            'JSON data: ' . str_repeat('{"a":', 50)
+                . '{"0":"' . MaskConstants::MASK_REDACTED . '"}' . str_repeat('}', 50),
+            $result->message
+        );
         $this->assertLessThan(2.0, $endTime - $startTime, 'JSON bomb should not cause excessive processing time');
         $this->assertLessThan(
             100 * 1024 * 1024,
