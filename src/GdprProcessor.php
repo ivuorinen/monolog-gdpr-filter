@@ -8,7 +8,6 @@ use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
-use Ivuorinen\MonologGdprFilter\Factory\AuditLoggerFactory;
 use Closure;
 use Throwable;
 use Monolog\LogRecord;
@@ -117,15 +116,15 @@ class GdprProcessor implements ProcessorInterface
         callable $auditLogger,
         string $profile = 'default'
     ): RateLimitedAuditLogger {
-        return AuditLoggerFactory::create()->createRateLimited($auditLogger, $profile);
+        return RateLimitedAuditLogger::create($auditLogger, $profile);
     }
 
     /**
      * Create a simple audit logger that logs to an array (useful for testing).
      *
      * @param array<array-key, mixed> $logStorage Reference to array for storing logs
-     * @psalm-param array<array{path: string, original: mixed, masked: mixed}> $logStorage
-     * @psalm-param-out array<array{path: string, original: mixed, masked: mixed, timestamp: int<1, max>}> $logStorage
+     * @psalm-param array<array{path: string, original: mixed, masked: mixed, timestamp?: int}> $logStorage
+     * @psalm-param-out array<array{path: string, original: mixed, masked: mixed, timestamp?: int}> $logStorage
      * @phpstan-param-out array<array-key, mixed> $logStorage
      * @param bool $rateLimited Whether to apply rate limiting (default: false for testing)
      *
@@ -136,7 +135,17 @@ class GdprProcessor implements ProcessorInterface
         array &$logStorage,
         bool $rateLimited = false
     ): Closure|RateLimitedAuditLogger {
-        return AuditLoggerFactory::create()->createArrayLogger($logStorage, $rateLimited);
+        // Built here, because the factory depends on the core and must not be needed by it
+        $logger = static function (string $path, mixed $original, mixed $masked) use (&$logStorage): void {
+            $logStorage[] = [
+                'path' => $path,
+                'original' => $original,
+                'masked' => $masked,
+                'timestamp' => time(),
+            ];
+        };
+
+        return $rateLimited ? RateLimitedAuditLogger::create($logger, 'testing') : $logger;
     }
 
     /**
