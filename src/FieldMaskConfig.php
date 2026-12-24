@@ -112,8 +112,7 @@ final readonly class FieldMaskConfig
             return null;
         }
 
-        $parts = explode('::', $this->replacement, 2);
-        return $parts[0] ?? null;
+        return self::splitJoined($this->replacement)[0];
     }
 
     /**
@@ -124,11 +123,51 @@ final readonly class FieldMaskConfig
     public function getReplacement(): ?string
     {
         if ($this->type === self::MASK_REGEX && $this->replacement !== null) {
-            $parts = explode('::', $this->replacement, 2);
-            return $parts[1] ?? Mask::MASK_MASKED;
+            return self::splitJoined($this->replacement)[1] ?? Mask::MASK_MASKED;
         }
 
         return $this->replacement;
+    }
+
+    /**
+     * Separate a joined "pattern::replacement" string.
+     *
+     * The public $replacement property holds the joined form, and both halves may contain "::"
+     * themselves. The right separator is the first one with a complete pattern to its left:
+     * earlier ones cut the pattern before its closing delimiter. When no separator qualifies,
+     * the first one is used.
+     *
+     * @return array{0: string, 1?: string}
+     */
+    private static function splitJoined(string $joined): array
+    {
+        $offset = 0;
+        while (($position = strpos($joined, '::', $offset)) !== false) {
+            $pattern = substr($joined, 0, $position);
+            if (self::isValidRegexPattern($pattern)) {
+                return [$pattern, substr($joined, $position + 2)];
+            }
+
+            $offset = $position + 1;
+        }
+
+        /** @var array{0: string, 1?: string} $parts */
+        $parts = explode('::', $joined, 2);
+
+        return $parts;
+    }
+
+    /**
+     * Restore an instance from var_export() output.
+     *
+     * Laravel's "config:cache" stores configuration this way. Without this method a config file
+     * that holds a FieldMaskConfig can be cached, but the application then fails to start.
+     *
+     * @param array{type: string, replacement: string|null} $properties
+     */
+    public static function __set_state(array $properties): self
+    {
+        return new self($properties['type'], $properties['replacement']);
     }
 
     /**

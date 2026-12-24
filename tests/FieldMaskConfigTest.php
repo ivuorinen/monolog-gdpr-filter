@@ -41,6 +41,56 @@ class FieldMaskConfigTest extends TestCase
         $this->assertSame('MASKED', $config->replacement);
     }
 
+    /**
+     * Pattern and replacement share one public string, joined by "::", which either may contain.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function joinedPatternProvider(): array
+    {
+        return [
+            'neither' => ['/foo/', 'X'],
+            'colons in the pattern' => ['/foo::(\d+)/', 'X'],
+            'colons in the replacement' => ['/foo/i', 'A::B'],
+            'colons in both' => ['/::1|fe80::/', '::masked::'],
+        ];
+    }
+
+    #[DataProvider('joinedPatternProvider')]
+    public function testPatternAndReplacementSurviveJoiningAndExport(
+        string $pattern,
+        string $replacement
+    ): void {
+        $config = FieldMaskConfig::regexMask($pattern, $replacement);
+
+        foreach ([$config, FieldMaskConfig::fromArray($config->toArray())] as $candidate) {
+            $this->assertSame($pattern, $candidate->getRegexPattern());
+            $this->assertSame($replacement, $candidate->getReplacement());
+            $this->assertSame($pattern . '::' . $replacement, $candidate->replacement);
+        }
+    }
+
+    /**
+     * Laravel's config:cache writes the config with var_export() and reads it back.
+     */
+    public function testConfigSurvivesVarExport(): void
+    {
+        $configs = [
+            FieldMaskConfig::remove(),
+            FieldMaskConfig::replace(TestConstants::MASK_REDACTED_PLAIN),
+            FieldMaskConfig::useProcessorPatterns(),
+            FieldMaskConfig::regexMask('/foo::(\d+)/', 'X'),
+        ];
+
+        foreach ($configs as $config) {
+            $this->assertStringContainsString(
+                'FieldMaskConfig::__set_state(',
+                var_export($config, true)
+            );
+            $this->assertEquals($config, FieldMaskConfig::__set_state(get_object_vars($config)));
+        }
+    }
+
     #[IgnoreDeprecations]
     public function testRegexMaskReportsCatastrophicPatterns(): void
     {
