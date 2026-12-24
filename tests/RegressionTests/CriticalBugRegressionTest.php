@@ -172,41 +172,25 @@ class CriticalBugRegressionTest extends TestCase
      *
      * Previously, static $requests array would accumulate indefinitely
      * without cleanup, causing memory leaks in long-running applications.
-     *
-     * This test ensures cleanup mechanisms work properly.
      */
     #[Test]
     public function rateLimiterCleansUpOldEntriesAutomatically(): void
     {
-        // Force cleanup interval to be short for testing (minimum allowed is 60)
         RateLimiter::setCleanupInterval(60);
-
         $rateLimiter = new RateLimiter(5, 2); // 5 requests per 2 seconds
 
-        // Add some requests
-        $this->assertTrue($rateLimiter->isAllowed('test_key_1'));
-        $this->assertTrue($rateLimiter->isAllowed('test_key_2'));
-        $this->assertTrue($rateLimiter->isAllowed('test_key_3'));
+        for ($i = 0; $i < 50; $i++) {
+            $this->assertTrue($rateLimiter->isAllowed('test_key_' . $i));
+        }
 
-        // Check memory stats before cleanup
-        $statsBefore = RateLimiter::getMemoryStats();
-        $this->assertGreaterThan(0, $statsBefore['total_keys']);
-        $this->assertGreaterThan(0, $statsBefore['total_timestamps']);
+        $this->assertSame(50, RateLimiter::getMemoryStats()['total_keys']);
 
-        // Wait for entries to expire and trigger cleanup
-        sleep(3); // Wait longer than window (2 seconds)
-
-        // Make another request to trigger cleanup
+        $this->letTimePass(60);
         $rateLimiter->isAllowed('trigger_cleanup');
 
-        // Verify old entries were cleaned up
         $statsAfter = RateLimiter::getMemoryStats();
-
-        // Should have fewer or similar entries after cleanup (cleanup may not be immediate)
-        $this->assertLessThanOrEqual($statsBefore['total_timestamps'] + 1, $statsAfter['total_timestamps']);
-
-        // Cleanup timestamp should be updated
-        $this->assertGreaterThan(0, $statsAfter['last_cleanup']);
+        $this->assertSame(1, $statsAfter['total_keys']);
+        $this->assertSame(1, $statsAfter['total_timestamps']);
     }
 
     /**
@@ -216,34 +200,20 @@ class CriticalBugRegressionTest extends TestCase
     public function rateLimiterDoesNotAccumulateUnlimitedKeys(): void
     {
         RateLimiter::setCleanupInterval(60);
-        $rateLimiter = new RateLimiter(1, 1); // Very restrictive for quick expiry
+        $rateLimiter = new RateLimiter(1, 1);
+        $memory = [];
 
-        // Add many different keys
-        for ($i = 0; $i < 50; $i++) {
-            $rateLimiter->isAllowed('test_key_' . $i);
+        for ($minute = 0; $minute < 3; $minute++) {
+            for ($i = 0; $i < 50; $i++) {
+                $rateLimiter->isAllowed(sprintf('test_key_%d_%d', $minute, $i));
+            }
+
+            $memory[] = RateLimiter::getMemoryStats()['estimated_memory_bytes'];
+            $this->letTimePass(60);
         }
 
-        RateLimiter::getMemoryStats();
-
-        // Wait for expiry and trigger cleanup
-        sleep(2);
-        $rateLimiter->isAllowed('cleanup_trigger');
-
-        $statsAfter = RateLimiter::getMemoryStats();
-
-        // Memory usage should not grow completely unbounded (allow some accumulation before cleanup)
-        $this->assertLessThan(
-            55,
-            $statsAfter['total_keys'],
-            'Keys should be cleaned up, not accumulate indefinitely'
-        );
-
-        // Memory should be reasonable
-        $this->assertLessThan(
-            10000,
-            $statsAfter['estimated_memory_bytes'],
-            'Memory usage should be bounded'
-        );
+        // 50 keys with one timestamp each, however long the limiter is in use
+        $this->assertSame([2900, 2900, 2900], $memory);
     }
 
     /**

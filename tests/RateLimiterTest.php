@@ -14,6 +14,8 @@ use Ivuorinen\MonologGdprFilter\RateLimiter;
  */
 class RateLimiterTest extends TestCase
 {
+    use TestHelpers;
+
     #[\Override]
     protected function setUp(): void
     {
@@ -61,20 +63,16 @@ class RateLimiterTest extends TestCase
 
     public function testSlidingWindow(): void
     {
-        $rateLimiter = new RateLimiter(2, 2); // 2 requests per 2 seconds
+        $rateLimiter = new RateLimiter(2, 60);
         $key = 'test_key';
 
-        // Use up the limit
         $this->assertTrue($rateLimiter->isAllowed($key));
+        $this->letTimePass(40);
         $this->assertTrue($rateLimiter->isAllowed($key));
         $this->assertFalse($rateLimiter->isAllowed($key));
 
-        // Wait for window to slide (simulate time passage)
-        // In a real scenario, we'd wait, but for testing we'll manipulate the internal state
-        sleep(3); // Wait longer than the window
-
-        // Now requests should be allowed again
-        $this->assertTrue($rateLimiter->isAllowed($key));
+        // Only the first request has left the window
+        $this->letTimePass(20);
         $this->assertTrue($rateLimiter->isAllowed($key));
         $this->assertFalse($rateLimiter->isAllowed($key));
     }
@@ -115,17 +113,17 @@ class RateLimiterTest extends TestCase
 
         // Initial stats
         $stats = $rateLimiter->getStats($key);
-        $this->assertEquals(0, $stats['current_requests']);
-        $this->assertEquals(5, $stats['remaining_requests']);
-        $this->assertEquals(0, $stats['time_until_reset']);
+        $this->assertSame(0, $stats['current_requests']);
+        $this->assertSame(5, $stats['remaining_requests']);
+        $this->assertSame(0, $stats['time_until_reset']);
 
         // After using some requests
         $rateLimiter->isAllowed($key);
         $rateLimiter->isAllowed($key);
 
         $stats = $rateLimiter->getStats($key);
-        $this->assertEquals(2, $stats['current_requests']);
-        $this->assertEquals(3, $stats['remaining_requests']);
+        $this->assertSame(2, $stats['current_requests']);
+        $this->assertSame(3, $stats['remaining_requests']);
         $this->assertGreaterThan(0, $stats['time_until_reset']);
     }
 
@@ -193,8 +191,8 @@ class RateLimiterTest extends TestCase
         // Verify stats for each key
         foreach ($keys as $key) {
             $stats = $rateLimiter->getStats($key);
-            $this->assertEquals(3, $stats['current_requests']);
-            $this->assertEquals(0, $stats['remaining_requests']);
+            $this->assertSame(3, $stats['current_requests']);
+            $this->assertSame(0, $stats['remaining_requests']);
         }
     }
 
@@ -215,11 +213,42 @@ class RateLimiterTest extends TestCase
         $key = 'short_window';
 
         $this->assertTrue($rateLimiter->isAllowed($key));
-        $this->assertFalse($rateLimiter->isAllowed($key));
-
-        // Wait for the window to expire
-        sleep(2);
-
+        $this->letTimePass(1);
         $this->assertTrue($rateLimiter->isAllowed($key));
+    }
+
+    /**
+     * The cleanup used the window of the limiter that ran it, for the entries of all limiters.
+     */
+    public function testCleanupKeepsTheHistoryOfALongerWindow(): void
+    {
+        $hourly = new RateLimiter(1, 3600);
+        $brief = new RateLimiter(1, 60);
+        RateLimiter::setCleanupInterval(60);
+        $this->assertTrue($hourly->isAllowed('key'));
+        $this->assertTrue($brief->isAllowed('key'));
+
+        $this->letTimePass(60);
+
+        $this->assertTrue($brief->isAllowed('other'));
+        $this->assertFalse($hourly->isAllowed('key'));
+        $this->assertSame(2, RateLimiter::getMemoryStats()['total_timestamps']);
+    }
+
+    public function testLimitersCountSeparatelyAndStaticMethodsReachAll(): void
+    {
+        $first = new RateLimiter(1, 60);
+        $second = new RateLimiter(1, 60);
+
+        $this->assertTrue($first->isAllowed('key'));
+        $this->assertTrue($second->isAllowed('key'));
+        $this->assertSame(2, RateLimiter::getMemoryStats()['total_keys']);
+
+        RateLimiter::clearKey('key');
+        $this->assertTrue($first->isAllowed('key'));
+        $this->assertTrue($second->isAllowed('key'));
+
+        RateLimiter::clearAll();
+        $this->assertSame(0, RateLimiter::getMemoryStats()['total_keys']);
     }
 }

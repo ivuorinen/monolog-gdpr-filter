@@ -8,7 +8,7 @@ use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
-use Ivuorinen\MonologGdprFilter\Exceptions\AuditLoggingException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
@@ -92,7 +92,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
 
         $processor = $this->createProcessor(
             [TestConstants::PATTERN_EMAIL_TEST => MaskConstants::MASK_EMAIL],
-            [],
+            [TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL],
             [],
             $strictAuditLogger
         );
@@ -105,7 +105,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
                 'test',
                 Level::Info,
                 sprintf(TestConstants::TEMPLATE_MESSAGE_EMAIL, $i),
-                []
+                ['user' => [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_USER]]
             );
 
             $result = $processor($logRecord);
@@ -118,7 +118,9 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
         $this->assertSame(60, $processedCount);
 
         // But audit logs should be rate limited (strict = 50 per minute)
-        $this->assertLessThanOrEqual(52, count($this->auditLogs)); // 50 + some rate limit warnings
+        $entries = array_count_values(array_column($this->auditLogs, 'path'));
+        $this->assertSame(50, $entries[TestConstants::FIELD_USER_EMAIL]);
+        $this->assertArrayHasKey('rate_limit_exceeded', $entries);
     }
 
     public function testMultipleOperationTypesWithRateLimiting(): void
@@ -270,7 +272,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
         $failingAuditLogger = function (string $path, mixed $original, mixed $masked): void {
             // Simulate work that might fail or be slow
             if (str_contains($path, 'error')) {
-                throw AuditLoggingException::callbackFailed($path, $original, $masked, 'Audit logging failed');
+                throw new GdprProcessorException('Audit logging failed');
             }
 
             $this->auditLogs[] = [

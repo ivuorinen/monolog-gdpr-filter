@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter;
 
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRateLimitConfigurationException;
+use SplQueue;
+use WeakMap;
 
 /**
  * Simple rate limiter to prevent audit log flooding.
@@ -12,15 +14,28 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRateLimitConfigurationExceptio
  * Uses a sliding window approach with memory-based storage.
  * For production use, consider implementing persistent storage.
  *
+ * Every instance counts on its own. The static methods act on all instances that still exist.
+ *
  * @api
  */
 class RateLimiter
 {
     /**
-     * Storage for request timestamps per key.
-     * @var array<string, array<int>>
+     * All existing instances, for the static methods and the cleanup.
+     *
+     * @var WeakMap<self, true>|null
      */
-    private static array $requests = [];
+    private static ?WeakMap $instances = null;
+
+    /**
+     * Request timestamps per key, oldest first.
+     *
+     * This used to be static, so limiters with different limits and windows spent each other's
+     * budget, and the cleanup of a short window erased the history of a long one.
+     *
+     * @var array<string, SplQueue<int>>
+     */
+    private array $requests = [];
 
     /**
      * Last time global cleanup was performed.
@@ -67,6 +82,16 @@ class RateLimiter
                 'Cannot exceed 86,400 (24 hours) for practical reasons'
             );
         }
+
+        self::instances()[$this] = true;
+    }
+
+    /**
+     * @return WeakMap<self, true>
+     */
+    private static function instances(): WeakMap
+    {
+        return self::$instances ??= new WeakMap();
     }
 
     /**
@@ -78,30 +103,42 @@ class RateLimiter
     {
         $this->validateKey($key);
         $now = time();
-        $windowStart = $now - $this->windowSeconds;
-
-        // Initialize key if not exists
-        if (!isset(self::$requests[$key])) {
-            self::$requests[$key] = [];
-        }
-
-        // Remove old requests outside the window
-        self::$requests[$key] = array_filter(
-            self::$requests[$key],
-            fn(int $timestamp): bool => $timestamp > $windowStart
-        );
 
         // Perform global cleanup periodically to prevent memory leaks
-        $this->performGlobalCleanupIfNeeded($now);
+        self::performGlobalCleanupIfNeeded($now);
+        $this->dropExpired($key, $now);
 
-        // Check if we're under the limit
-        if (count(self::$requests[$key] ?? []) < $this->maxRequests) {
-            // Add current request
-            self::$requests[$key][] = $now;
-            return true;
+        if (count($this->requests[$key] ?? []) >= $this->maxRequests) {
+            return false;
         }
 
-        return false;
+        $this->requests[$key] ??= new SplQueue();
+        $this->requests[$key]->enqueue($now);
+
+        return true;
+    }
+
+    /**
+     * Remove the timestamps of one key that have left the window.
+     *
+     * The oldest timestamp is always in front, so nothing behind the first valid one has to be
+     * read. Filtering the whole list made every call as slow as the limit is high.
+     */
+    private function dropExpired(string $key, int $now): void
+    {
+        $queue = $this->requests[$key] ?? null;
+
+        if ($queue === null) {
+            return;
+        }
+
+        while (!$queue->isEmpty() && $queue->bottom() <= $now - $this->windowSeconds) {
+            $queue->dequeue();
+        }
+
+        if ($queue->isEmpty()) {
+            unset($this->requests[$key]);
+        }
     }
 
     /**
@@ -113,15 +150,14 @@ class RateLimiter
     public function getTimeUntilReset(string $key): int
     {
         $this->validateKey($key);
-        if (!isset(self::$requests[$key]) || empty(self::$requests[$key])) {
+        $now = time();
+        $this->dropExpired($key, $now);
+
+        if (!isset($this->requests[$key])) {
             return 0;
         }
 
-        $now = time();
-        $oldestRequest = min(self::$requests[$key]);
-        $resetTime = $oldestRequest + $this->windowSeconds;
-
-        return max(0, $resetTime - $now);
+        return max(0, $this->requests[$key]->bottom() + $this->windowSeconds - $now);
     }
 
     /**
@@ -139,16 +175,8 @@ class RateLimiter
     public function getStats(string $key): array
     {
         $this->validateKey($key);
-        $now = time();
-        $windowStart = $now - $this->windowSeconds;
-
-        $currentRequests = 0;
-        if (isset(self::$requests[$key])) {
-            $currentRequests = count(array_filter(
-                self::$requests[$key],
-                fn(int $timestamp): bool => $timestamp > $windowStart
-            ));
-        }
+        $this->dropExpired($key, time());
+        $currentRequests = count($this->requests[$key] ?? []);
 
         return [
             'current_requests' => $currentRequests,
@@ -174,14 +202,17 @@ class RateLimiter
 
     public static function clearAll(): void
     {
-        self::$requests = [];
+        foreach (self::instances() as $limiter => $_) {
+            $limiter->requests = [];
+        }
     }
 
     public static function clearKey(string $key): void
     {
         self::validateKeyStatic($key);
-        if (isset(self::$requests[$key])) {
-            unset(self::$requests[$key]);
+
+        foreach (self::instances() as $limiter => $_) {
+            unset($limiter->requests[$key]);
         }
     }
 
@@ -189,35 +220,23 @@ class RateLimiter
      * Perform global cleanup if enough time has passed.
      * This prevents memory leaks from accumulating unused keys.
      */
-    private function performGlobalCleanupIfNeeded(int $now): void
+    private static function performGlobalCleanupIfNeeded(int $now): void
     {
         if ($now - self::$lastCleanup >= self::$cleanupInterval) {
-            $this->performGlobalCleanup($now);
+            self::performGlobalCleanup($now);
             self::$lastCleanup = $now;
         }
     }
 
     /**
-     * Clean up all expired entries across all keys.
+     * Clean up all expired entries, for every instance with its own window.
      * This prevents memory leaks from accumulating old unused keys.
      */
-    private function performGlobalCleanup(int $now): void
+    private static function performGlobalCleanup(int $now): void
     {
-        $windowStart = $now - $this->windowSeconds;
-
-        foreach (self::$requests as $key => $timestamps) {
-            // Filter out old timestamps
-            $validTimestamps = array_filter(
-                $timestamps,
-                fn(int $timestamp): bool => $timestamp > $windowStart
-            );
-
-            if ($validTimestamps === []) {
-                // Remove keys with no valid timestamps
-                unset(self::$requests[$key]);
-            } else {
-                // Update with filtered timestamps
-                self::$requests[$key] = array_values($validTimestamps);
+        foreach (self::instances() as $limiter => $_) {
+            foreach (array_keys($limiter->requests) as $key) {
+                $limiter->dropExpired((string) $key, $now);
             }
         }
     }
@@ -237,8 +256,14 @@ class RateLimiter
      */
     public static function getMemoryStats(): array
     {
-        $totalKeys = count(self::$requests);
-        $totalTimestamps = array_sum(array_map(count(...), self::$requests));
+        $totalKeys = 0;
+        $totalTimestamps = 0;
+
+        foreach (self::instances() as $limiter => $_) {
+            $totalKeys += count($limiter->requests);
+            $totalTimestamps += array_sum(array_map(count(...), $limiter->requests));
+        }
+
         $estimatedMemory = $totalKeys * 50 + $totalTimestamps * 8; // Rough estimate
 
         return [

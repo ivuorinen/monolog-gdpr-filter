@@ -144,55 +144,21 @@ class ComprehensiveValidationTest extends TestCase
     #[Test]
     public function memoryManagementPreventsUnboundedGrowth(): void
     {
-        // Set very aggressive cleanup for testing
         RateLimiter::setCleanupInterval(60);
-
-        $rateLimiter = new RateLimiter(5, 2); // 5 requests per 2 seconds
-
-        // Phase 1: Fill up the rate limiter with many different keys
-        $initialMemory = memory_get_usage(true);
+        $abandoned = new RateLimiter(5, 2);
+        $active = new RateLimiter(5, 2);
 
         for ($i = 0; $i < 100; $i++) {
-            $rateLimiter->isAllowed('memory_test_key_' . $i);
+            $abandoned->isAllowed('memory_test_key_' . $i);
         }
 
-        $initialStats = RateLimiter::getMemoryStats();
+        $this->assertSame(100, RateLimiter::getMemoryStats()['total_keys']);
 
-        // Phase 2: Wait for cleanup window and trigger cleanup
-        sleep(3); // Wait longer than window (2 seconds)
+        // The next request to any limiter cleans up all of them
+        $this->letTimePass(60);
+        $active->isAllowed('cleanup_trigger');
 
-        // Trigger cleanup with a new request
-        $rateLimiter->isAllowed('cleanup_trigger');
-
-        $afterCleanupMemory = memory_get_usage(true);
-        $cleanupStats = RateLimiter::getMemoryStats();
-
-        // Validations
-        $this->assertGreaterThan(
-            0,
-            $initialStats['total_keys'],
-            'Should have accumulated keys initially'
-        );
-        $this->assertGreaterThan(
-            0,
-            $cleanupStats['last_cleanup'],
-            'Cleanup should have occurred'
-        );
-
-        // Memory should be bounded
-        $memoryIncrease = $afterCleanupMemory - $initialMemory;
-        $this->assertLessThan(
-            10 * 1024 * 1024,
-            $memoryIncrease,
-            'Memory increase should be bounded'
-        );
-
-        // Keys should be cleaned up to some degree
-        $this->assertLessThan(
-            150,
-            $cleanupStats['total_keys'],
-            'Keys should not accumulate indefinitely'
-        );
+        $this->assertSame(1, RateLimiter::getMemoryStats()['total_keys']);
     }
 
     /**

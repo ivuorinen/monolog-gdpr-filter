@@ -21,7 +21,9 @@ use Monolog\JsonSerializableDateTimeImmutable;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use ReflectionClass;
 use ReflectionMethod;
+use SplQueue;
 use Stringable;
 
 trait TestHelpers
@@ -307,5 +309,31 @@ trait TestHelpers
             'memory_kb' => ((float) $endMemory - (float) $startMemory) / 1024.0,
             'result' => $result,
         ];
+    }
+
+    /**
+     * Make all rate limiters behave as if some seconds had passed.
+     *
+     * Waiting for real took most of the run time of the suite.
+     */
+    protected function letTimePass(int $seconds): void
+    {
+        $class = new ReflectionClass(RateLimiter::class);
+        $requests = $class->getProperty('requests');
+        $older = static function (SplQueue $timestamps) use ($seconds): SplQueue {
+            $queue = new SplQueue();
+            foreach ($timestamps as $timestamp) {
+                $queue->enqueue((int) $timestamp - $seconds);
+            }
+
+            return $queue;
+        };
+
+        foreach ($class->getStaticPropertyValue('instances') ?? [] as $limiter => $_) {
+            $requests->setValue($limiter, array_map($older, $requests->getValue($limiter)));
+        }
+
+        $lastCleanup = $class->getStaticPropertyValue('lastCleanup');
+        $class->setStaticPropertyValue('lastCleanup', $lastCleanup - $seconds);
     }
 }

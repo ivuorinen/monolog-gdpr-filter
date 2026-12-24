@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
+use Closure;
+
 /**
  * Rate-limited wrapper for audit logging to prevent log flooding.
  *
@@ -14,7 +16,14 @@ namespace Ivuorinen\MonologGdprFilter;
  */
 class RateLimitedAuditLogger
 {
+    private readonly Closure $auditLogger;
+
     private readonly RateLimiter $rateLimiter;
+
+    /**
+     * Limits the warnings about dropped entries to one per minute and operation type.
+     */
+    private readonly RateLimiter $warningRateLimiter;
 
     /**
      * @param callable(string,mixed,mixed):void $auditLogger The underlying audit logger
@@ -22,11 +31,13 @@ class RateLimitedAuditLogger
      * @param int $windowSeconds Time window for rate limiting in seconds (default: 60)
      */
     public function __construct(
-        private readonly mixed $auditLogger,
+        callable $auditLogger,
         int $maxRequestsPerMinute = 100,
         int $windowSeconds = 60
     ) {
+        $this->auditLogger = $auditLogger(...);
         $this->rateLimiter = new RateLimiter($maxRequestsPerMinute, $windowSeconds);
+        $this->warningRateLimiter = new RateLimiter(1, 60);
     }
 
     /**
@@ -42,23 +53,20 @@ class RateLimitedAuditLogger
         $key = $this->generateRateLimitKey($path);
 
         if ($this->rateLimiter->isAllowed($key)) {
-            // Rate limit allows this log entry
-            /** @psalm-suppress RedundantConditionGivenDocblockType - Runtime validation for defensive programming */
-            if (is_callable($this->auditLogger)) {
-                ($this->auditLogger)($path, $original, $masked);
-            }
+            // Forward everything: StructuredAuditLogger adds its context as a fourth argument
+            ($this->auditLogger)(...func_get_args());
         } else {
             // Rate limit exceeded - optionally log a rate limit warning
             $this->logRateLimitExceeded($path, $key);
         }
     }
 
+    /**
+     * Check whether an entry for this path would be logged now. Asking does not use the budget.
+     */
     public function isOperationAllowed(string $path): bool
     {
-        // Use a combination of path and operation type as the rate limiting key
-        $key = $this->generateRateLimitKey($path);
-
-        return $this->rateLimiter->isAllowed($key);
+        return $this->rateLimiter->getRemainingRequests($this->generateRateLimitKey($path)) > 0;
     }
 
     /**
@@ -160,17 +168,10 @@ class RateLimitedAuditLogger
      */
     private function logRateLimitExceeded(string $path, string $key): void
     {
-        // Create a separate rate limiter for warnings to avoid interfering with main rate limiting
-        static $warningRateLimiter = null;
-        if ($warningRateLimiter === null) {
-            $warningRateLimiter = new RateLimiter(1, 60); // 1 warning per minute per operation type
-        }
-
         $warningKey = 'warning:' . $key;
 
         // Only log rate limit warnings once per minute per operation type to prevent warning spam
-        /** @psalm-suppress RedundantConditionGivenDocblockType - Runtime validation for defensive programming */
-        if ($warningRateLimiter->isAllowed($warningKey) === true && is_callable($this->auditLogger)) {
+        if ($this->warningRateLimiter->isAllowed($warningKey)) {
             $statsJson = json_encode($this->rateLimiter->getStats($key));
             ($this->auditLogger)(
                 'rate_limit_exceeded',

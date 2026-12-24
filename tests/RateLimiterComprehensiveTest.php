@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(RateLimiter::class)]
 final class RateLimiterComprehensiveTest extends TestCase
 {
+    use TestHelpers;
+
     #[\Override]
     protected function setUp(): void
     {
@@ -26,73 +28,48 @@ final class RateLimiterComprehensiveTest extends TestCase
         RateLimiter::clearAll();
     }
 
-    public function testGetRemainingRequestsReturnsZeroWhenNoKey(): void
+    public function testGetRemainingRequestsReturnsTheLimitForAnUnusedKey(): void
     {
         $limiter = new RateLimiter(maxRequests: 10, windowSeconds: 60);
 
-        // Key doesn't exist yet, should use fallback to 0
-        $remaining = $limiter->getRemainingRequests('nonexistent_key');
-
-        // Since key doesn't exist and getStats returns the value, it should be 10 (max - 0 current)
-        $this->assertGreaterThanOrEqual(0, $remaining);
+        $this->assertSame(10, $limiter->getRemainingRequests('nonexistent_key'));
     }
 
     public function testGlobalCleanupTriggeredAfterInterval(): void
     {
-        // Set a very short cleanup interval for testing
-        RateLimiter::setCleanupInterval(60); // 1 minute
+        RateLimiter::setCleanupInterval(60);
+        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 10);
 
-        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 1); // 1 second window
-
-        // Make some requests
+        // The first request cleans up if other tests ran long ago, and starts a new interval
+        $this->letTimePass(60);
         $limiter->isAllowed('test_key_1');
         $limiter->isAllowed('test_key_2');
 
-        // Wait for window to expire
-        sleep(2);
-
-        // Get memory stats before
-        $statsBefore = RateLimiter::getMemoryStats();
-
-        // Trigger cleanup by making a request after the interval
-        // We need to manipulate lastCleanup to trigger cleanup
-        $reflection = new \ReflectionClass(RateLimiter::class);
-        $lastCleanupProp = $reflection->getProperty('lastCleanup');
-        $lastCleanupProp->setValue(null, time() - 301); // Set to 301 seconds ago
-
-        // This should trigger cleanup
+        $this->letTimePass(30);
         $limiter->isAllowed('test_key_3');
+        $this->assertSame(3, RateLimiter::getMemoryStats()['total_keys']);
 
-        // Old keys should be cleaned up
-        $statsAfter = RateLimiter::getMemoryStats();
+        $this->letTimePass(30);
+        $before = time();
+        $limiter->isAllowed('test_key_4');
+        $stats = RateLimiter::getMemoryStats();
 
-        // Verify cleanup happened (lastCleanup should be updated)
-        $this->assertGreaterThanOrEqual($statsBefore['last_cleanup'], $statsAfter['last_cleanup']);
+        $this->assertSame(1, $stats['total_keys']);
+        $this->assertGreaterThanOrEqual($before, $stats['last_cleanup']);
     }
 
     public function testPerformGlobalCleanupRemovesEmptyKeys(): void
     {
-        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 1);
+        RateLimiter::setCleanupInterval(60);
+        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 60);
 
-        // Add requests
         $limiter->isAllowed('key1');
         $limiter->isAllowed('key2');
 
-        // Wait for window to expire
-        sleep(2);
-
-        // Trigger cleanup by manipulating lastCleanup
-        $reflection = new \ReflectionClass(RateLimiter::class);
-        $lastCleanupProp = $reflection->getProperty('lastCleanup');
-        $lastCleanupProp->setValue(null, time() - 301);
-
-        // This should trigger cleanup which removes expired keys
+        $this->letTimePass(60);
         $limiter->isAllowed('new_key');
 
-        $stats = RateLimiter::getMemoryStats();
-
-        // Only new_key should remain
-        $this->assertLessThanOrEqual(1, $stats['total_keys']);
+        $this->assertSame(1, RateLimiter::getMemoryStats()['total_keys']);
     }
 
     public function testSetCleanupIntervalValidation(): void
@@ -176,16 +153,12 @@ final class RateLimiterComprehensiveTest extends TestCase
 
     public function testGetStatsWithExpiredTimestamps(): void
     {
-        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 1);
+        $limiter = new RateLimiter(maxRequests: 5, windowSeconds: 60);
 
-        // Make some requests
         $limiter->isAllowed('test_key');
         $limiter->isAllowed('test_key');
+        $this->letTimePass(60);
 
-        // Wait for window to expire
-        sleep(2);
-
-        // Get stats - should filter out expired timestamps
         $stats = $limiter->getStats('test_key');
 
         $this->assertSame(0, $stats['current_requests']);
@@ -194,15 +167,14 @@ final class RateLimiterComprehensiveTest extends TestCase
 
     public function testIsAllowedFiltersExpiredRequests(): void
     {
-        $limiter = new RateLimiter(maxRequests: 2, windowSeconds: 1);
+        $limiter = new RateLimiter(maxRequests: 2, windowSeconds: 60);
 
         // Fill up the limit
         $this->assertTrue($limiter->isAllowed('key'));
         $this->assertTrue($limiter->isAllowed('key'));
         $this->assertFalse($limiter->isAllowed('key')); // Limit reached
 
-        // Wait for window to expire
-        sleep(2);
+        $this->letTimePass(60);
 
         // Should be allowed again after window expires
         $this->assertTrue($limiter->isAllowed('key'));
@@ -254,35 +226,29 @@ final class RateLimiterComprehensiveTest extends TestCase
 
     public function testPerformGlobalCleanupKeepsValidTimestamps(): void
     {
-        $limiter = new RateLimiter(maxRequests: 10, windowSeconds: 5); // 5 second window
+        RateLimiter::setCleanupInterval(60);
+        $limiter = new RateLimiter(maxRequests: 10, windowSeconds: 100);
 
-        // Add some requests
         $limiter->isAllowed('key1');
         $limiter->isAllowed('key2');
-
-        sleep(1);
-
-        // Add more recent requests
+        $this->letTimePass(40);
         $limiter->isAllowed('key1');
         $limiter->isAllowed('key3');
+        $this->letTimePass(40);
 
-        sleep(1);
-
-        // Trigger cleanup
-        $reflection = new \ReflectionClass(RateLimiter::class);
-        $lastCleanupProp = $reflection->getProperty('lastCleanup');
-        $lastCleanupProp->setValue(null, time() - 301);
-
+        $before = time();
         $limiter->isAllowed('key4');
-
-        // All keys should still exist because they're within the 5-second window
         $stats = RateLimiter::getMemoryStats();
-        $this->assertGreaterThanOrEqual(3, $stats['total_keys']);
+
+        // The cleanup ran, and everything is still within the window
+        $this->assertGreaterThanOrEqual($before, $stats['last_cleanup']);
+        $this->assertSame(4, $stats['total_keys']);
+        $this->assertSame(5, $stats['total_timestamps']);
     }
 
-    public function testRateLimiterWithVeryShortWindow(): void
+    public function testStatsOfAnExhaustedKey(): void
     {
-        $limiter = new RateLimiter(maxRequests: 2, windowSeconds: 1);
+        $limiter = new RateLimiter(maxRequests: 2, windowSeconds: 60);
 
         $this->assertTrue($limiter->isAllowed('fast_key'));
         $this->assertTrue($limiter->isAllowed('fast_key'));

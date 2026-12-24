@@ -6,6 +6,7 @@ namespace Tests;
 
 use Tests\TestConstants;
 use Closure;
+use TypeError;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\RateLimiter;
@@ -68,7 +69,7 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertCount(4, $this->logStorage);
 
         // The last log should be a rate limit warning
-        $this->assertEquals('rate_limit_exceeded', $this->logStorage[3]['path']);
+        $this->assertSame('rate_limit_exceeded', $this->logStorage[3]['path']);
     }
 
     public function testDifferentOperationTypes(): void
@@ -94,7 +95,7 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertCount(7, $this->logStorage);
 
         // The last log should be a rate limit warning
-        $this->assertEquals('rate_limit_exceeded', $this->logStorage[6]['path']);
+        $this->assertSame('rate_limit_exceeded', $this->logStorage[6]['path']);
     }
 
     public function testRateLimitWarnings(): void
@@ -111,28 +112,28 @@ class RateLimitedAuditLoggerTest extends TestCase
 
         // Should have original log + rate limit warning
         $this->assertCount(2, $this->logStorage);
-        $this->assertEquals('rate_limit_exceeded', $this->logStorage[1]['path']);
+        $this->assertSame('rate_limit_exceeded', $this->logStorage[1]['path']);
     }
 
     public function testFactoryProfiles(): void
     {
-        $baseLogger = $this->createTestAuditLogger();
+        $limits = [
+            'strict' => 50,
+            'relaxed' => 200,
+            'testing' => 1000,
+            'default' => 100,
+            'unknown' => 100,
+        ];
 
-        // Test strict profile
-        $strictLogger = RateLimitedAuditLogger::create($baseLogger, 'strict');
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $strictLogger);
+        foreach ($limits as $profile => $limit) {
+            $logger = RateLimitedAuditLogger::create($this->createTestAuditLogger(), $profile);
+            $logger('test_operation', 'original', TestConstants::DATA_MASKED);
+            $stats = $logger->getRateLimitStats()['audit:general_operations'] ?? [];
 
-        // Test relaxed profile
-        $relaxedLogger = RateLimitedAuditLogger::create($baseLogger, 'relaxed');
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $relaxedLogger);
-
-        // Test testing profile
-        $testingLogger = RateLimitedAuditLogger::create($baseLogger, 'testing');
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $testingLogger);
-
-        // Test default profile
-        $defaultLogger = RateLimitedAuditLogger::create($baseLogger, 'default');
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $defaultLogger);
+            $this->assertSame($limit - 1, $stats['remaining_requests'] ?? null, $profile);
+            // One minute, minus the second that may have begun since the call
+            $this->assertEqualsWithDelta(60, $stats['time_until_reset'] ?? null, 1, $profile);
+        }
     }
 
     public function testStrictProfile(): void
@@ -158,13 +159,15 @@ class RateLimitedAuditLoggerTest extends TestCase
         $baseLogger = $this->createTestAuditLogger();
         $relaxedLogger = RateLimitedAuditLogger::create($baseLogger, 'relaxed'); // 200 per minute
 
-        // Should allow more operations
-        for ($i = 0; $i < 150; $i++) {
+        for ($i = 0; $i < 205; $i++) {
             $relaxedLogger("test_operation", 'original' . $i, TestConstants::DATA_MASKED . $i);
         }
 
-        // All 150 should go through with relaxed profile
-        $this->assertCount(150, $this->logStorage);
+        $successfulLogs = array_filter(
+            $this->logStorage,
+            fn(array $log): bool => $log['path'] !== 'rate_limit_exceeded'
+        );
+        $this->assertCount(200, $successfulLogs);
     }
 
     public function testRateLimitStats(): void
@@ -185,9 +188,9 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertArrayHasKey('audit:regex_operations', $stats);
 
         // Check that the used operation types show activity
-        $this->assertEquals(1, $stats['audit:json_operations']['current_requests']);
-        $this->assertEquals(1, $stats['audit:conditional_operations']['current_requests']);
-        $this->assertEquals(1, $stats['audit:regex_operations']['current_requests']);
+        $this->assertSame(1, $stats['audit:json_operations']['current_requests']);
+        $this->assertSame(1, $stats['audit:conditional_operations']['current_requests']);
+        $this->assertSame(1, $stats['audit:regex_operations']['current_requests']);
     }
 
     public function testIsOperationAllowed(): void
@@ -260,15 +263,46 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertCount(2, $this->logStorage); // 1 successful + 1 rate limit warning
     }
 
-    public function testNonCallableAuditLogger(): void
+    /**
+     * A misspelled logger name used to drop the whole audit trail without a sign.
+     */
+    public function testNonCallableAuditLoggerIsRejected(): void
     {
-        // Test with a non-callable audit logger
-        $rateLimitedLogger = new RateLimitedAuditLogger('not_callable', 10, 60);
+        $this->expectException(TypeError::class);
 
-        // Should not throw an error, just silently handle the non-callable
-        $rateLimitedLogger('test_operation', 'original', TestConstants::DATA_MASKED);
+        /** @phpstan-ignore argument.type */
+        $logger = new RateLimitedAuditLogger('not_callable', 10, 60);
+        $this->assertInstanceOf(RateLimitedAuditLogger::class, $logger);
+    }
 
-        // No logs should be created since the base logger is not callable
-        $this->assertCount(0, $this->logStorage);
+    public function testLoggersDoNotUseEachOthersBudget(): void
+    {
+        $counts = ['first' => 0, 'second' => 0];
+        $first = new RateLimitedAuditLogger(function () use (&$counts): void {
+            $counts['first']++;
+        }, 5, 60);
+        $second = new RateLimitedAuditLogger(function () use (&$counts): void {
+            $counts['second']++;
+        }, 5, 60);
+
+        for ($i = 0; $i < 8; $i++) {
+            $first('field', 'a', 'b');
+            $second('field', 'a', 'b');
+        }
+
+        // Five entries and one warning about the dropped ones, for each logger
+        $this->assertSame(['first' => 6, 'second' => 6], $counts);
+    }
+
+    public function testAskingDoesNotUseTheBudget(): void
+    {
+        $logger = new RateLimitedAuditLogger($this->createTestAuditLogger(), 1, 60);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertTrue($logger->isOperationAllowed('field'));
+        }
+
+        $logger('field', 'a', 'b');
+        $this->assertFalse($logger->isOperationAllowed('field'));
     }
 }

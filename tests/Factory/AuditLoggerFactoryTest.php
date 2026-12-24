@@ -21,24 +21,35 @@ final class AuditLoggerFactoryTest extends TestCase
         $this->assertInstanceOf(AuditLoggerFactory::class, $factory);
     }
 
-    public function testCreateRateLimitedReturnsRateLimitedLogger(): void
+    /**
+     * How many more entries of the same kind a logger accepts after the first one.
+     */
+    private function remainingAfterOneEntry(RateLimitedAuditLogger $logger): ?int
     {
-        $factory = AuditLoggerFactory::create();
-        $auditLogger = fn(string $path, mixed $original, mixed $masked): mixed => null;
+        $logger('test.path', 'original', TestConstants::DATA_MASKED);
 
-        $result = $factory->createRateLimited($auditLogger);
+        $stats = $logger->getRateLimitStats();
 
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $result);
+        return $stats['audit:general_operations']['remaining_requests'] ?? null;
+    }
+
+    public function testCreateRateLimitedUsesTheDefaultProfile(): void
+    {
+        $result = AuditLoggerFactory::create()
+            ->createRateLimited(fn(string $path, mixed $original, mixed $masked): mixed => null);
+
+        $this->assertSame(99, $this->remainingAfterOneEntry($result));
     }
 
     public function testCreateRateLimitedWithProfile(): void
     {
-        $factory = AuditLoggerFactory::create();
-        $auditLogger = fn(string $path, mixed $original, mixed $masked): mixed => null;
+        $result = AuditLoggerFactory::create()
+            ->createRateLimited(
+                fn(string $path, mixed $original, mixed $masked): mixed => null,
+                'strict'
+            );
 
-        $result = $factory->createRateLimited($auditLogger, 'strict');
-
-        $this->assertInstanceOf(RateLimitedAuditLogger::class, $result);
+        $this->assertSame(49, $this->remainingAfterOneEntry($result));
     }
 
     public function testCreateArrayLoggerReturnsClosureByDefault(): void
@@ -59,6 +70,8 @@ final class AuditLoggerFactoryTest extends TestCase
         $result = $factory->createArrayLogger($storage, true);
 
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $result);
+        $this->assertSame(999, $this->remainingAfterOneEntry($result));
+        $this->assertSame(['test.path'], array_column($storage, 'path'));
     }
 
     public function testCreateArrayLoggerStoresLogs(): void
