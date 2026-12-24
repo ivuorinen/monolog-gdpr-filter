@@ -346,4 +346,17 @@ final class FieldPathMaskingStrategyTest extends TestCase
 
         $this->assertSame('SSNs: ***-**-**** and ' . MaskConstants::MASK_SSN_PATTERN, $result);
     }
+
+    #[Test]
+    public function aFieldPatternThatFailsDoesNotReturnTheValue(): void
+    {
+        $strategy = new FieldPathMaskingStrategy([
+            'card' => FieldMaskConfig::regexMask('/\d+/u', MaskConstants::MASK_CC),
+        ]);
+
+        $this->expectException(MaskingOperationFailedException::class);
+        $this->expectExceptionMessageIsOrContains('Regex replacement failed');
+
+        $strategy->mask("1234 \xC3\x28", 'card', $this->createLogRecord());
+    }
 }

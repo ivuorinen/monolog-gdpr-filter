@@ -10,6 +10,7 @@ use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
@@ -200,8 +201,8 @@ final class ContextProcessorTest extends TestCase
         $processed = $processor->processCustomCallbacks($accessor);
 
         $this->assertSame(['field'], $processed);
-        // Field value should remain unchanged after exception
-        $this->assertSame('value', $accessor->get('field'));
+        // The field was meant to be masked, so its value must not survive the exception
+        $this->assertSame(MaskConstants::MASK_REDACTED, $accessor->get('field'));
         // Should log the error
         $this->assertCount(1, $auditLog);
         $this->assertStringContainsString('_callback_error', $auditLog[0]['path']);
@@ -344,5 +345,54 @@ final class ContextProcessorTest extends TestCase
 
         // Should not log when value unchanged
         $this->assertCount(0, $auditLog);
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function fieldPatternProvider(): array
+    {
+        return [
+            'every match' => ['card 1234 and 5678', 'card NUM and NUM'],
+            'array' => [['a' => 12, 'b' => 'x'], '{"a":NUM,"b":"x"}'],
+            'integer' => [1234, 'NUM'],
+            'malformed UTF-8 is replaced as a whole' => ["1234 \xC3\x28", 'NUM'],
+        ];
+    }
+
+    /**
+     * The pattern of the field applies, and not the general patterns.
+     */
+    #[DataProvider('fieldPatternProvider')]
+    public function testFieldPatternDecidesTheResult(mixed $value, string $expected): void
+    {
+        $processor = new ContextProcessor(
+            ['card' => FieldMaskConfig::regexMask('/\d+/u', 'NUM')],
+            [],
+            null,
+            static fn(string $val): string => 'general patterns'
+        );
+        $accessor = new DotArrayAccessor(['card' => $value]);
+
+        $processor->maskFieldPaths($accessor);
+
+        $this->assertSame($expected, $accessor->get('card'));
+    }
+
+    public function testAFieldPatternThatFailsIsAudited(): void
+    {
+        $paths = [];
+        $processor = new ContextProcessor(
+            ['card' => FieldMaskConfig::regexMask('/\d+/u', 'NUM')],
+            [],
+            static function (string $path) use (&$paths): void {
+                $paths[] = $path;
+            },
+            static fn(string $val): string => $val
+        );
+
+        $processor->maskFieldPaths(new DotArrayAccessor(['card' => "1234 \xC3\x28"]));
+
+        $this->assertSame(['card_regex_mask_error', 'card'], $paths);
     }
 }

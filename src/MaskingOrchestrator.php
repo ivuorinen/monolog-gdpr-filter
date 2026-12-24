@@ -212,6 +212,11 @@ final class MaskingOrchestrator
      * Patterns are applied individually rather than as a single batched
      * preg_replace() so that one failing pattern cannot discard the masking done
      * by all the others.
+     *
+     * When PCRE gives up on a subject, for example at the backtrack limit, nobody knows what the
+     * pattern would have found. The whole subject is then replaced. A pattern that does not
+     * compile fails for every subject; it is reported and skipped, so the others still apply.
+     *
      */
     public function applyPatterns(string $subject): string
     {
@@ -222,29 +227,26 @@ final class MaskingOrchestrator
                 /** @psalm-suppress ArgumentTypeCoercion */
                 $newResult = preg_replace($regex, $replacement, $result, -1, $count);
 
-                if ($newResult === null) {
-                    $newResult = $this->retryOnMalformedUtf8($regex, $replacement, $result, $count);
-                }
+                $newResult ??= $this->retryOnMalformedUtf8($regex, $replacement, $result, $count);
 
                 if ($newResult === null) {
-                    $error = preg_last_error_msg();
+                    $this->audit('preg_replace_error', $result, 'Error: ' . preg_last_error_msg());
 
-                    if ($this->auditLogger !== null) {
-                        ($this->auditLogger)('preg_replace_error', $result, 'Error: ' . $error);
+                    /** @psalm-suppress ArgumentTypeCoercion */
+                    if (@preg_match($regex, '') === false) {
+                        continue;
                     }
 
-                    continue;
+                    return MaskConstants::MASK_REDACTED;
                 }
 
                 if ($count > 0) {
                     $result = $newResult;
                 }
             } catch (Error $e) {
-                if ($this->auditLogger !== null) {
-                    ($this->auditLogger)('regex_error', $regex, $e->getMessage());
-                }
+                $this->audit('regex_error', $regex, $e->getMessage());
 
-                continue;
+                return MaskConstants::MASK_REDACTED;
             }
         }
 

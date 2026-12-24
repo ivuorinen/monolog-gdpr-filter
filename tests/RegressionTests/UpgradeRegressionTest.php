@@ -109,6 +109,42 @@ final class UpgradeRegressionTest extends TestCase
     }
 
     /**
+     * The documented return type is string, but other results were used as they are.
+     */
+    public function testACallbackMayReturnAnotherType(): void
+    {
+        $audited = [];
+        $orchestrator = new MaskingOrchestrator(
+            [],
+            ['both' => '[B]'],
+            [
+                'age' => static fn(): mixed => self::untyped(30),
+                'tags' => static fn(): mixed => self::untyped(['a']),
+                'both' => static fn(): mixed => self::untyped(7),
+            ],
+            function (string $path, mixed $original, mixed $masked) use (&$audited): void {
+                $audited[$path] = [$original, $masked];
+            }
+        );
+
+        $context = ['age' => 37, 'tags' => ['a', 'b'], 'both' => 'x'];
+
+        $this->assertSame(
+            ['age' => 30, 'tags' => ['a'], 'both' => 7],
+            $orchestrator->processContext($context)
+        );
+        $this->assertSame(
+            ['both' => ['x', '7'], 'age' => [37, '30'], 'tags' => [['a', 'b'], '["a"]']],
+            $audited
+        );
+    }
+
+    private static function untyped(mixed $value): mixed
+    {
+        return $value;
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function defaultPatternProvider(): array

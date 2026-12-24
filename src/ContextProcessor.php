@@ -59,7 +59,7 @@ class ContextProcessor
             $masked = $action['masked'];
             if ($masked !== null && $masked !== $value) {
                 $accessor->set($path, $masked);
-                $this->logAudit($path, $value, $masked);
+                $this->logAudit($path, $value, $this->auditText($masked));
             }
 
             $processedFields[] = $path;
@@ -89,19 +89,23 @@ class ContextProcessor
             $value = $accessor->get($path);
             try {
                 $masked = $callback($value);
-                if ($masked !== $value) {
-                    $accessor->set($path, $masked);
-                    $this->logAudit($path, $value, $masked);
-                }
-
-                $processedFields[] = $path;
             } catch (Throwable $e) {
-                // Log callback error but continue processing
+                // Log callback error but continue processing. The field was meant to be masked,
+                // and the patterns skip processed fields, so the value must not stay as it is.
                 $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
                 $errorMsg = 'Callback failed: ' . $sanitized;
+                $accessor->set($path, Mask::MASK_REDACTED);
                 $this->logAudit($path . '_callback_error', $value, $errorMsg);
                 $processedFields[] = $path;
+                continue;
             }
+
+            if ($masked !== $value) {
+                $accessor->set($path, $masked);
+                $this->logAudit($path, $value, $this->auditText($masked));
+            }
+
+            $processedFields[] = $path;
         }
 
         return $processedFields;
@@ -128,7 +132,7 @@ class ContextProcessor
                 // A throwing callback must not abort logging; mirror processCustomCallbacks.
                 $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
                 $this->logAudit($path . '_callback_error', $value, 'Callback failed: ' . $sanitized);
-                $result['masked'] = null;
+                $result['masked'] = $this->replacementFor($config) ?? Mask::MASK_REDACTED;
             }
 
             return $result;
@@ -144,7 +148,9 @@ class ContextProcessor
                     $result['remove'] = true;
                     break;
                 case FieldMaskConfig::REPLACE:
-                    $result['masked'] = $config->replacement;
+                    // fromArray() accepts a rule without a replacement. Returning null here
+                    // would leave the value unmasked while the path counts as processed.
+                    $result['masked'] = $config->replacement ?? Mask::MASK_MASKED;
                     break;
                 default:
                     // Return the type as string for unknown types
@@ -157,6 +163,18 @@ class ContextProcessor
         }
 
         return $result;
+    }
+
+    /**
+     * Get the fixed replacement of a field rule, if it has one.
+     */
+    private function replacementFor(FieldMaskConfig|string|null $config): ?string
+    {
+        if ($config instanceof FieldMaskConfig) {
+            return $config->type === FieldMaskConfig::REPLACE ? $config->replacement : null;
+        }
+
+        return $config;
     }
 
     /**
@@ -210,6 +228,14 @@ class ContextProcessor
         $encoded = json_encode($value, JSON_UNESCAPED_SLASHES);
 
         return $encoded === false ? '' : $encoded;
+    }
+
+    /**
+     * Write the result of a callback as text. Callbacks should return a string, but not all do.
+     */
+    private function auditText(mixed $masked): ?string
+    {
+        return $masked === null || is_string($masked) ? $masked : $this->encodeForMasking($masked);
     }
 
     /**

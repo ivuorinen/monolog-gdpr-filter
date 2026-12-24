@@ -274,4 +274,44 @@ final class MaskingOrchestratorTest extends TestCase
 
         $this->assertSame(MaskConstants::MASK_GENERIC, $orchestrator->regExpMessage('aaa'));
     }
+
+    /**
+     * An incomplete replace rule must not switch masking off for the field it names.
+     */
+    public function testReplaceRuleWithoutReplacementStillMasksTheField(): void
+    {
+        $field = TestConstants::CONTEXT_EMAIL;
+        $rule = FieldMaskConfig::fromArray(['type' => FieldMaskConfig::REPLACE]);
+
+        $this->assertSame(
+            [$field => MaskConstants::MASK_MASKED],
+            (new MaskingOrchestrator([], [$field => $rule]))
+                ->processContext([$field => TestConstants::EMAIL_TEST])
+        );
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function patternsFromJson(string $json): array
+    {
+        return (array) json_decode($json, true);
+    }
+
+    /**
+     * PHP turns the key "123" into an integer, for example in patterns read from a JSON file.
+     */
+    public function testAPatternWithAnIntegerKeyIsAuditedAndTheValueRedacted(): void
+    {
+        $audit = [];
+        $orchestrator = new MaskingOrchestrator(
+            $this->patternsFromJson('{"123":"x"}'),
+            auditLogger: static function (string $path) use (&$audit): void {
+                $audit[] = $path;
+            }
+        );
+
+        $this->assertSame(MaskConstants::MASK_REDACTED, $orchestrator->applyPatterns('id 123'));
+        $this->assertSame(['regex_error'], $audit);
+    }
 }

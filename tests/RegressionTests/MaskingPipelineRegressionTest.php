@@ -27,6 +27,69 @@ final class MaskingPipelineRegressionTest extends TestCase
 {
     use TestHelpers;
 
+    /**
+     * Run a callback with PCRE limits low enough to make a harmless pattern fail.
+     *
+     * The callback has to create the processor itself. A pattern that was compiled before keeps
+     * using JIT, which ignores the lower limit.
+     */
+    private function withLowBacktrackLimit(callable $callback): mixed
+    {
+        $jit = (string) ini_set('pcre.jit', '0');
+        $limit = (string) ini_set('pcre.backtrack_limit', '200');
+
+        try {
+            return $callback();
+        } finally {
+            ini_set('pcre.jit', $jit);
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+    }
+
+    public function testASubjectThatPcreGivesUpOnIsRedacted(): void
+    {
+        $audit = [];
+        $subject = 'id-' . str_repeat('secret ', 80) . 'number 123456789';
+
+        $masked = $this->withLowBacktrackLimit(function () use (&$audit, $subject): string {
+            $processor = new GdprProcessor(
+                ['/id-.*secret.*-\d+/' => Mask::MASK_MASKED],
+                auditLogger: function (string $path) use (&$audit): void {
+                    $audit[] = $path;
+                }
+            );
+
+            return $processor->maskMessage($subject);
+        });
+
+        $this->assertSame(Mask::MASK_REDACTED, $masked);
+        $this->assertSame(['preg_replace_error'], $audit);
+    }
+
+    /**
+     * Only the orchestrator accepts such a pattern. It never worked, so it hides nothing.
+     */
+    public function testAPatternThatDoesNotCompileIsReportedAndTheOthersStillApply(): void
+    {
+        $audit = [];
+        $orchestrator = new MaskingOrchestrator(
+            [self::INVALID_REGEX => '[X]', TestConstants::PATTERN_EMAIL_FULL => Mask::MASK_EMAIL],
+            auditLogger: function (string $path) use (&$audit): void {
+                $audit[] = $path;
+            }
+        );
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            $masked = $orchestrator->applyPatterns('mail ' . TestConstants::EMAIL_TEST);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame('mail ' . Mask::MASK_EMAIL, $masked);
+        $this->assertSame(['preg_replace_error'], $audit);
+    }
+
     public function testExtraDataFromOtherProcessorsIsMasked(): void
     {
         $processor = new GdprProcessor(DefaultPatterns::get());
@@ -116,6 +179,25 @@ final class MaskingPipelineRegressionTest extends TestCase
             ['user' => ['profile' => ['name' => '[NAME]', 'tags' => [Mask::MASK_ARRAY]]]],
             $orchestrator->processContext([
                 'user' => ['profile' => ['name' => 'Jane', 'tags' => ['x']]],
+            ])
+        );
+    }
+
+    public function testAFailingCallbackUsesTheReplacementOfTheFieldRule(): void
+    {
+        $failing = static fn(): never => throw new RuntimeException('broken');
+        $orchestrator = new MaskingOrchestrator(
+            DefaultPatterns::get(),
+            ['name' => FieldMaskConfig::replace('[NAME]'), 'code' => FieldMaskConfig::remove()],
+            ['name' => $failing, 'code' => $failing, 'mail' => $failing]
+        );
+
+        $this->assertSame(
+            ['name' => '[NAME]', 'code' => Mask::MASK_REDACTED, 'mail' => Mask::MASK_REDACTED],
+            $orchestrator->processContext([
+                'name' => 'Jane',
+                'code' => 'abc',
+                'mail' => TestConstants::EMAIL_TEST,
             ])
         );
     }
