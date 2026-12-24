@@ -1,5 +1,4 @@
-version: '3.8'
-
+---
 services:
   php:
     build:
@@ -17,7 +16,8 @@ services:
 
   # PHP 8.5 for testing compatibility
   php85:
-    image: php:8.5-cli-alpine
+    image: >-
+      php:8.5-cli-alpine@sha256:1b48ad5ea01c402dc18f76243b8ff161212da7f344c4ebedef710a7d07961a13
     # The stock image has no non-root user; match the Dockerfile's developer uid/gid
     # so this service does not run as root against the mounted source tree.
     user: "1000:1000"

@@ -11,98 +11,19 @@ This guide explains how to set up a Docker development environment for working w
 git clone https://github.com/ivuorinen/monolog-gdpr-filter.git
 cd monolog-gdpr-filter
 
-# Start the development environment
+# All commands in this guide use this compose file
+export COMPOSE_FILE=docker/docker-compose.yml
+
+# Start the development environment and install the dependencies
 docker compose up -d
+docker compose exec php composer install
 
 # Run tests
 docker compose exec php composer test
-
-# Run linting
-docker compose exec php composer lint
 ```
 
-## Docker Configuration Files
-
-### docker/Dockerfile
-
-```dockerfile
-FROM php:8.4-cli-alpine
-
-# Install system dependencies
-RUN apk add --no-cache \
-    git \
-    unzip \
-    curl \
-    libzip-dev \
-    icu-dev \
-    && docker-php-ext-install \
-    zip \
-    intl \
-    pcntl
-
-# Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-
-# Install Xdebug for code coverage
-RUN apk add --no-cache $PHPIZE_DEPS \
-    && pecl install xdebug \
-    && docker-php-ext-enable xdebug
-
-# Configure Xdebug
-RUN echo "xdebug.mode=coverage,debug" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini \
-    && echo "xdebug.client_host=host.docker.internal" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
-
-# Set working directory
-WORKDIR /app
-
-# Set recommended PHP settings for development
-RUN echo "memory_limit=512M" >> /usr/local/etc/php/conf.d/docker-php-memory.ini \
-    && echo "error_reporting=E_ALL" >> /usr/local/etc/php/conf.d/docker-php-errors.ini \
-    && echo "display_errors=On" >> /usr/local/etc/php/conf.d/docker-php-errors.ini
-
-# Create non-root user
-RUN addgroup -g 1000 developer \
-    && adduser -D -u 1000 -G developer developer
-
-USER developer
-
-CMD ["php", "-v"]
-```
-
-### docker/docker-compose.yml
-
-```yaml
-version: '3.8'
-
-services:
-  php:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    volumes:
-      - ..:/app
-      - composer-cache:/home/developer/.composer/cache
-    working_dir: /app
-    environment:
-      - COMPOSER_HOME=/home/developer/.composer
-      - XDEBUG_MODE=coverage
-    stdin_open: true
-    tty: true
-    command: tail -f /dev/null
-
-  # Optional: PHP 8.5 for testing compatibility
-  php85:
-    image: php:8.5-cli-alpine
-    volumes:
-      - ..:/app
-    working_dir: /app
-    profiles:
-      - testing
-    command: php -v
-
-volumes:
-  composer-cache:
-```
+The image is defined in [docker/Dockerfile](../docker/Dockerfile) and the services in
+[docker/docker-compose.yml](../docker/docker-compose.yml). It contains PCOV for code coverage, not Xdebug.
 
 ## Running Tests
 
@@ -134,24 +55,23 @@ docker compose exec php ./vendor/bin/phpunit --filter testEmailMasking
 
 ### All Linting
 
-```bash
-docker compose exec php composer lint
-```
+`composer lint` also checks the Markdown files with `npx`. The image has no Node.js, so run it on the
+host, or run the individual tools in the container.
 
 ### Individual Tools
 
 ```bash
 # PHP CodeSniffer
-docker compose exec php ./vendor/bin/phpcs
+docker compose exec php composer lint:tool:phpcs
 
 # Auto-fix with PHPCBF
-docker compose exec php ./vendor/bin/phpcbf
+docker compose exec php composer lint:tool:phpcbf
 
 # Psalm
-docker compose exec php ./vendor/bin/psalm
+docker compose exec php composer lint:tool:psalm
 
 # PHPStan
-docker compose exec php ./vendor/bin/phpstan analyse
+docker compose exec php composer lint:tool:phpstan
 
 # Rector (dry-run)
 docker compose exec php ./vendor/bin/rector --dry-run
@@ -172,7 +92,7 @@ docker compose up -d
 docker compose exec php composer install
 
 # Run initial checks
-docker compose exec php composer lint
+docker compose exec php composer lint:tool:psalm
 docker compose exec php composer test
 ```
 
@@ -187,11 +107,9 @@ docker compose up -d
 # Run tests
 docker compose exec php composer test
 
-# Run linting
-docker compose exec php composer lint
-
-# Auto-fix issues
-docker compose exec php composer lint:fix
+# Run static analysis
+docker compose exec php composer lint:tool:psalm
+docker compose exec php composer lint:tool:phpstan
 ```
 
 ### Testing Multiple PHP Versions
@@ -204,29 +122,6 @@ docker compose --profile testing run php85 ./vendor/bin/phpunit
 
 ## Debugging
 
-### Enable Xdebug
-
-The Docker configuration includes Xdebug. Configure your IDE to listen on port 9003.
-
-For VS Code, add to `.vscode/launch.json`:
-
-```json
-{
-    "version": "0.2.0",
-    "configurations": [
-        {
-            "name": "Listen for Xdebug",
-            "type": "php",
-            "request": "launch",
-            "port": 9003,
-            "pathMappings": {
-                "/app": "${workspaceFolder}"
-            }
-        }
-    ]
-}
-```
-
 ### Interactive Shell
 
 ```bash
@@ -237,42 +132,6 @@ docker compose exec php sh
 
 ```bash
 docker compose logs -f php
-```
-
-## CI/CD Integration
-
-### GitHub Actions Example
-
-```yaml
-name: Tests
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php: ['8.4', '8.5']
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php }}
-          extensions: intl, zip
-          coverage: xdebug
-
-      - name: Install dependencies
-        run: composer install --prefer-dist --no-progress
-
-      - name: Run linting
-        run: composer lint
-
-      - name: Run tests
-        run: composer test:coverage
 ```
 
 ## Troubleshooting
