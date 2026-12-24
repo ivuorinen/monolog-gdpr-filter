@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Strategies;
 
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\Strategies\CallbackMaskingStrategy;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 use Tests\TestHelpers;
@@ -175,12 +178,12 @@ final class CallbackMaskingStrategyTest extends TestCase
 
     public function testHashWithNoTruncation(): void
     {
-        $strategy = CallbackMaskingStrategy::hash(TestConstants::FIELD_USER_PASSWORD, 'md5', 0);
+        $strategy = CallbackMaskingStrategy::hash(TestConstants::FIELD_USER_PASSWORD, 'sha512', 0);
         $record = $this->createLogRecord();
 
         $result = $strategy->mask('test', TestConstants::FIELD_USER_PASSWORD, $record);
 
-        $this->assertSame(32, strlen((string) $result));
+        $this->assertSame(hash('sha512', 'test'), $result);
     }
 
     public function testPartialFactoryMethod(): void
@@ -253,5 +256,58 @@ final class CallbackMaskingStrategyTest extends TestCase
         $strategy = new CallbackMaskingStrategy(TestConstants::FIELD_USER_EMAIL, $callback, 100);
 
         $this->assertSame(100, $strategy->getPriority());
+    }
+
+    /**
+     * @return array<string, array{int, int, string, string}>
+     */
+    public static function partialProvider(): array
+    {
+        return [
+            'no visible end' => [4, 0, '1234567812345678', '1234************'],
+            'no visible start' => [0, 4, '1234567812345678', '************5678'],
+            'nothing visible' => [0, 0, 'secret', '******'],
+            'multibyte' => [2, 1, 'Mäkinen', 'Mä****n'],
+            'short multibyte' => [2, 2, 'äöå', MaskConstants::MASK_GENERIC],
+        ];
+    }
+
+    #[DataProvider('partialProvider')]
+    public function testPartialShowsOnlyTheRequestedCharacters(
+        int $start,
+        int $end,
+        string $value,
+        string $expected
+    ): void {
+        $strategy = CallbackMaskingStrategy::partial('field', $start, $end);
+
+        $this->assertSame($expected, $strategy->mask($value, 'field', $this->createLogRecord()));
+    }
+
+    #[TestWith([-1, 2, 'visibleStart'])]
+    #[TestWith([2, -1, 'visibleEnd'])]
+    public function testPartialRejectsNegativeCounts(int $start, int $end, string $name): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains($name);
+
+        CallbackMaskingStrategy::partial('field', $start, $end);
+    }
+
+    public function testHashWithAKeyCannotBeReproducedWithoutIt(): void
+    {
+        $record = $this->createLogRecord();
+        $key = random_bytes(32);
+        $plain = CallbackMaskingStrategy::hash('field', truncateLength: 0);
+        $keyed = CallbackMaskingStrategy::hash('field', truncateLength: 0, key: $key);
+
+        $this->assertSame(
+            hash('sha256', TestConstants::SSN_US),
+            $plain->mask(TestConstants::SSN_US, 'field', $record)
+        );
+        $this->assertSame(
+            hash_hmac('sha256', TestConstants::SSN_US, $key),
+            $keyed->mask(TestConstants::SSN_US, 'field', $record)
+        );
     }
 }

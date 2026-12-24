@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Strategies;
 
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Monolog\LogRecord;
 use Throwable;
@@ -82,22 +83,31 @@ final class CallbackMaskingStrategy extends AbstractMaskingStrategy
     /**
      * Create a strategy that hashes the original value.
      *
+     * The result is pseudonymised personal data, not anonymous data. Without a key, everybody who
+     * can read the log can hash all possible identity codes and compare. Pass a secret key that is
+     * stored apart from the logs to prevent that.
+     *
      * @param string $fieldPath The field path
      * @param string $algorithm Hash algorithm (default: 'sha256')
      * @param int $truncateLength Truncate hash to this length (0 = no truncation)
      * @param int $priority Strategy priority
+     * @param string|null $key Secret key for HMAC; needs a cryptographic algorithm
      */
     public static function hash(
         string $fieldPath,
         string $algorithm = 'sha256',
         int $truncateLength = 8,
-        int $priority = 50
+        int $priority = 50,
+        #[\SensitiveParameter]
+        ?string $key = null
     ): self {
         return new self(
             $fieldPath,
-            function (mixed $value) use ($algorithm, $truncateLength): string {
-                $stringValue = is_scalar($value) ? (string) $value : json_encode($value);
-                $hash = hash($algorithm, $stringValue === false ? '' : $stringValue);
+            function (mixed $value) use ($algorithm, $truncateLength, $key): string {
+                $text = is_scalar($value) ? (string) $value : (string) json_encode($value);
+                $hash = $key === null
+                    ? hash($algorithm, $text)
+                    : hash_hmac($algorithm, $text, $key);
                 return $truncateLength > 0
                     ? substr($hash, 0, $truncateLength) . '...'
                     : $hash;
@@ -114,6 +124,8 @@ final class CallbackMaskingStrategy extends AbstractMaskingStrategy
      * @param int $visibleEnd Characters to show at end
      * @param string $maskChar Character to use for masking
      * @param int $priority Strategy priority
+     *
+     * @throws InvalidConfigurationException When a number of visible characters is negative
      */
     public static function partial(
         string $fieldPath,
@@ -122,18 +134,27 @@ final class CallbackMaskingStrategy extends AbstractMaskingStrategy
         string $maskChar = '*',
         int $priority = 50
     ): self {
+        if ($visibleStart < 0 || $visibleEnd < 0) {
+            throw InvalidConfigurationException::forParameter(
+                $visibleStart < 0 ? 'visibleStart' : 'visibleEnd',
+                min($visibleStart, $visibleEnd),
+                'Number of visible characters cannot be negative'
+            );
+        }
+
         return new self(
             $fieldPath,
             function (mixed $value) use ($visibleStart, $visibleEnd, $maskChar): string {
                 $str = is_scalar($value) ? (string) $value : '[OBJECT]';
-                $len = strlen($str);
+                $len = mb_strlen($str, 'UTF-8');
 
                 if ($len <= $visibleStart + $visibleEnd) {
                     return str_repeat($maskChar, $len);
                 }
 
-                $start = substr($str, 0, $visibleStart);
-                $end = substr($str, -$visibleEnd);
+                $start = mb_substr($str, 0, $visibleStart, 'UTF-8');
+                // An offset of -0 means "from the start" and would return the whole value
+                $end = $visibleEnd > 0 ? mb_substr($str, -$visibleEnd, null, 'UTF-8') : '';
                 $masked = str_repeat($maskChar, $len - $visibleStart - $visibleEnd);
 
                 return $start . $masked . $end;
