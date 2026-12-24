@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Retention;
 
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Retention\RetentionPolicy;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
@@ -78,9 +80,10 @@ final class RetentionPolicyTest extends TestCase
     public function testIsWithinRetentionBoundary(): void
     {
         $policy = new RetentionPolicy('test', 30);
-        $boundaryDate = new \DateTimeImmutable('-29 days');
+        $boundary = new \DateTimeImmutable('-30 days');
 
-        $this->assertTrue($policy->isWithinRetention($boundaryDate));
+        $this->assertTrue($policy->isWithinRetention($boundary->modify('+1 minute')));
+        $this->assertFalse($policy->isWithinRetention($boundary->modify('-1 minute')));
     }
 
     public function testGetCutoffDate(): void
@@ -140,5 +143,20 @@ final class RetentionPolicyTest extends TestCase
         $this->assertSame('delete', RetentionPolicy::ACTION_DELETE);
         $this->assertSame('anonymize', RetentionPolicy::ACTION_ANONYMIZE);
         $this->assertSame('archive', RetentionPolicy::ACTION_ARCHIVE);
+    }
+
+    #[TestWith([-1, 'delete'])]
+    #[TestWith([30, ' '])]
+    public function testUnusableConfigurationIsRejected(int $days, string $action): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $policy = new RetentionPolicy('policy', $days, $action);
+        $this->assertSame($days, $policy->getRetentionDays());
+    }
+
+    public function testActionsForACustomHandlerAreAllowed(): void
+    {
+        $this->assertSame('shred', new RetentionPolicy('policy', 0, 'shred')->getAction());
     }
 }

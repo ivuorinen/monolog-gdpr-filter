@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Retention;
 
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
+
 /**
  * Data retention policy configuration for GDPR compliance.
  *
@@ -21,8 +23,11 @@ final class RetentionPolicy
     /**
      * @param string $name Policy name
      * @param int $retentionDays Number of days to retain data
-     * @param string $action Action to take when retention expires
+     * @param string $action Action to take when retention expires. This class only stores it, so
+     *                       your own handler may use other names than the constants above.
      * @param list<string> $fields Fields this policy applies to (empty = all fields)
+     *
+     * @throws InvalidConfigurationException When the period is negative or the action is empty
      */
     public function __construct(
         private readonly string $name,
@@ -30,6 +35,18 @@ final class RetentionPolicy
         private readonly string $action = self::ACTION_DELETE,
         private readonly array $fields = []
     ) {
+        // A negative period puts the cutoff date into the future, which expires current data
+        if ($retentionDays < 0) {
+            throw InvalidConfigurationException::forParameter(
+                'retentionDays',
+                $retentionDays,
+                'Retention period cannot be negative'
+            );
+        }
+
+        if (trim($action) === '') {
+            throw InvalidConfigurationException::emptyValue('action');
+        }
     }
 
     /**
