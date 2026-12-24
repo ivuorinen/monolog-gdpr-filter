@@ -258,4 +258,41 @@ final class MaskingPipelineRegressionTest extends TestCase
         $this->assertSame(2, substr_count($reported, 'GDPR audit logger failed: RuntimeException'));
         $this->assertStringNotContainsString('Jane', $reported);
     }
+
+    /**
+     * @return array<string, array{FieldMaskConfig|string|null, array<string, mixed>}>
+     */
+    public static function flatKeyRuleProvider(): array
+    {
+        $masked = [TestConstants::FIELD_USER_PASSWORD => '[P]'];
+
+        return [
+            'replace' => [FieldMaskConfig::replace('[P]'), $masked],
+            'string' => ['[P]', $masked],
+            'regex' => [FieldMaskConfig::regexMask('/\w+/', '[P]'), $masked],
+            'remove' => [FieldMaskConfig::remove(), []],
+            'callback' => [null, $masked],
+        ];
+    }
+
+    /**
+     * ECS and OpenTelemetry contexts use keys like this. The mask went to a second, nested key.
+     *
+     * @param array<string, mixed> $expected
+     */
+    #[DataProvider('flatKeyRuleProvider')]
+    public function testRulesMaskAFlatDottedKeyInPlace(
+        FieldMaskConfig|string|null $rule,
+        array $expected
+    ): void {
+        $field = TestConstants::FIELD_USER_PASSWORD;
+        $processor = new GdprProcessor(
+            [],
+            $rule === null ? [] : [$field => $rule],
+            $rule === null ? [$field => static fn(): string => '[P]'] : []
+        );
+
+        $record = $this->createLogRecord(context: [$field => 'hunter2']);
+        $this->assertSame($expected, $processor($record)->context);
+    }
 }

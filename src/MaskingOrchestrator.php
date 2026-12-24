@@ -153,10 +153,43 @@ final class MaskingOrchestrator
     /**
      * Process context data by masking sensitive information.
      *
+     * Flat keys such as "user.email" are masked separately. The path can also lead to "email"
+     * inside "user", and a rule that found one of the two would leave the other one as it is.
+     *
      * @param array<string,mixed> $context The context data to mask
      * @return array<string,mixed>
      */
     public function processContext(array $context): array
+    {
+        $flat = array_filter(
+            $context,
+            static fn(int|string $key): bool => str_contains((string) $key, '.'),
+            ARRAY_FILTER_USE_KEY
+        );
+
+        if ($flat === []) {
+            return $this->maskContext($context);
+        }
+
+        $masked = $this->maskContext(array_diff_key($context, $flat)) + $this->maskContext($flat);
+        $result = [];
+
+        foreach (array_keys($context) as $key) {
+            if (array_key_exists($key, $masked)) {
+                $result[$key] = $masked[$key];
+            }
+        }
+
+        return $result + $masked;
+    }
+
+    /**
+     * Mask a context in which a path leads to one place only.
+     *
+     * @param array<string,mixed> $context
+     * @return array<string,mixed>
+     */
+    private function maskContext(array $context): array
     {
         $accessor = $this->arrayAccessorFactory->create($context);
         $processedFields = [];

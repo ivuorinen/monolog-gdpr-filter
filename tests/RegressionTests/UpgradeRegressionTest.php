@@ -85,6 +85,40 @@ final class UpgradeRegressionTest extends TestCase
         $this->assertSame('[TEXT]', $processor->regExpMessage('two words'));
     }
 
+    public function testArraysOfTheCallerStayUnchanged(): void
+    {
+        $rows = [
+            [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST],
+            [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST],
+        ];
+        $before = unserialize(serialize($rows));
+        foreach ($rows as &$row) {
+            // Leaves a reference to the last row behind, as in much existing code
+            $row += [];
+        }
+        $flat = TestConstants::EMAIL_TEST;
+        $user = [TestConstants::CONTEXT_PASSWORD => 'hunter2', 'keep' => 1];
+        $context = ['rows' => $rows, 'user' => &$user];
+        $context['flat.key'] = &$flat;
+
+        $processor = new GdprProcessor(DefaultPatterns::get(), [
+            // First, because the other rules would already have copied the data
+            TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
+            'flat.key' => '[F]',
+            'user.keep' => '[K]',
+        ]);
+        $masked = $processor($this->createLogRecord('x', $context))->context;
+
+        $mask = [TestConstants::CONTEXT_EMAIL => Mask::MASK_EMAIL];
+        $this->assertSame(
+            ['rows' => [$mask, $mask], 'user' => ['keep' => '[K]'], 'flat.key' => '[F]'],
+            $masked
+        );
+        $this->assertSame($before, $rows);
+        $this->assertSame(TestConstants::EMAIL_TEST, $flat);
+        $this->assertSame([TestConstants::CONTEXT_PASSWORD => 'hunter2', 'keep' => 1], $user);
+    }
+
     /**
      * With a field rule the string mask came first. A pattern that finds only a part of the text
      * must not leave the rest of it readable.
@@ -105,6 +139,34 @@ final class UpgradeRegressionTest extends TestCase
         $this->assertSame(
             ['note' => 'Jane #', 'list' => ['Jane #']],
             $without->processContext($context)
+        );
+    }
+
+    public function testAFlatAndANestedFieldWithTheSamePathAreBothMasked(): void
+    {
+        $context = [
+            TestConstants::FIELD_USER_PASSWORD => 'hunter2',
+            'other' => 1,
+            'user' => [TestConstants::CONTEXT_PASSWORD => 'hunter3', 'id' => 2],
+        ];
+
+        $replace = new MaskingOrchestrator([], [TestConstants::FIELD_USER_PASSWORD => '[P]']);
+        $remove = new MaskingOrchestrator(
+            [],
+            [TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]
+        );
+
+        $this->assertSame(
+            [
+                TestConstants::FIELD_USER_PASSWORD => '[P]',
+                'other' => 1,
+                'user' => [TestConstants::CONTEXT_PASSWORD => '[P]', 'id' => 2],
+            ],
+            $replace->processContext($context)
+        );
+        $this->assertSame(
+            ['other' => 1, 'user' => ['id' => 2]],
+            $remove->processContext($context)
         );
     }
 

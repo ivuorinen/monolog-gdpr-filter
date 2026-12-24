@@ -554,23 +554,11 @@ class SecurityRegressionTest extends TestCase
         // Should process without executing malicious code
         $result = $processor($testRecord);
 
-        $this->assertInstanceOf(LogRecord::class, $result);
-
-        // Test that malicious field paths don't cause code execution
-        // Note: Current implementation may not fully process all field path types
-        if (isset($result->context[self::MALICIOUS_PATH_PASSWD])) {
-            // If field is present, it should be processed safely
-            $this->assertIsString($result->context[self::MALICIOUS_PATH_PASSWD]);
-        }
-
-        if (isset($result->context[self::MALICIOUS_PATH_JNDI])) {
-            // If field is present and processed, check if it's masked
-            $value = $result->context[self::MALICIOUS_PATH_JNDI];
-            $this->assertTrue(
-                $value === MaskConstants::MASK_MASKED || $value === 'malicious_payload',
-                'Field should be either masked or safely processed'
-            );
-        }
+        // The paths are plain keys: the rules for them apply, and nothing else happens
+        $this->assertSame(
+            [self::MALICIOUS_PATH_JNDI => MaskConstants::MASK_MASKED],
+            $result->context
+        );
     }
 
     /**

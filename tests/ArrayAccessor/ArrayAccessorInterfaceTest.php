@@ -185,4 +185,21 @@ final class ArrayAccessorInterfaceTest extends TestCase
         $this->assertSame('first', $accessor->get('items.0'));
         $this->assertSame('second', $accessor->get('items.1'));
     }
+
+    public function testSetReplacesALiteralDottedKey(): void
+    {
+        $nested = [TestConstants::CONTEXT_PASSWORD => 'y'];
+        $accessor = new DotArrayAccessor([
+            TestConstants::FIELD_USER_PASSWORD => 'x',
+            'user' => $nested,
+        ]);
+
+        $accessor->set(TestConstants::FIELD_USER_PASSWORD, '[P]');
+
+        $this->assertSame('[P]', $accessor->get(TestConstants::FIELD_USER_PASSWORD));
+        $this->assertSame(
+            [TestConstants::FIELD_USER_PASSWORD => '[P]', 'user' => $nested],
+            $accessor->all()
+        );
+    }
 }
