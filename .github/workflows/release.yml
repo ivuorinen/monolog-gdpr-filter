@@ -7,13 +7,18 @@ on:
     tags:
       - "v*.*.*"
 
-permissions:
-  contents: write
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     name: Create Release
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -49,11 +54,12 @@ jobs:
         run: |
           # Extract changelog section for this version
           if [ -f CHANGELOG.md ]; then
-            # Get content between this version and next version header
-            awk -v tag="$TAG_NAME" '$0 ~ "^## \\[" tag "\\]"{flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md > /tmp/changelog.txt
+            # Get content between this version and next version header. Tags start with "v", and
+            # the version headers do not.
+            awk -v tag="${TAG_NAME#v}" '$0 ~ "^## \\[" tag "\\]"{flag=1; next} /^## /{flag=0} flag' CHANGELOG.md > /tmp/changelog.txt
             # Fall back to the Unreleased section when no version-specific header exists
             if [ ! -s /tmp/changelog.txt ]; then
-              awk '/^## \[Unreleased\]/{flag=1; next} /^## \[/{flag=0} flag' CHANGELOG.md > /tmp/changelog.txt
+              awk '/^## \[Unreleased\]/{flag=1; next} /^## /{flag=0} flag' CHANGELOG.md > /tmp/changelog.txt
             fi
             if [ -s /tmp/changelog.txt ]; then
               {
@@ -72,8 +78,10 @@ jobs:
         env:
           TAG_NAME: ${{ steps.tag.outputs.name }}
         run: |
+          # git archive contains committed files only, so vendor/ cannot end up in the release.
+          # .gitattributes leaves out the files that users do not need.
           mkdir -p release
-          composer archive --format=zip --dir=release --file="monolog-gdpr-filter-$TAG_NAME"
+          git archive --format=zip --output="release/monolog-gdpr-filter-$TAG_NAME.zip" HEAD
 
       - name: Create Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
