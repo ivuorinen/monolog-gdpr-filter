@@ -127,7 +127,7 @@ class CommandExecutionException extends GdprProcessorException
 
         return self::withContext($message, [
             'command_name' => $commandName,
-            'json_data' => $jsonData,
+            'json_data' => self::describeValue($jsonData),
             'reason' => $reason,
             'category' => 'json_processing',
         ], 0, $previous);

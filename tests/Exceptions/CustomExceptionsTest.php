@@ -195,15 +195,16 @@ class CustomExceptionsTest extends TestCase
 
     public function testMaskingOperationFailedExceptionValuePreview(): void
     {
-        // Test long string truncation
+        // The value is described, never quoted
         $longString = str_repeat('a', 150);
         $exception = MaskingOperationFailedException::fieldPathMaskingFailed('test.field', $longString, 'Test');
-        $this->assertStringContainsString('...', $exception->getMessage());
+        $this->assertStringContainsString('string (150 bytes)', $exception->getMessage());
+        $this->assertStringNotContainsString('aaa', $exception->getMessage());
 
-        // Test object serialization
         $object = (object) ['property' => 'value'];
         $exception = MaskingOperationFailedException::fieldPathMaskingFailed('test.field', $object, 'Test');
-        $this->assertStringContainsString('\"property\":\"value\"', $exception->getMessage());
+        $this->assertStringContainsString('value_preview: "stdClass"', $exception->getMessage());
+        $this->assertStringNotContainsString('property', $exception->getMessage());
     }
 
     public function testAuditLoggingExceptionCallbackFailed(): void

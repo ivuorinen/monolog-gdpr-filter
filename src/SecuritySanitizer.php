@@ -15,6 +15,13 @@ use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 final class SecuritySanitizer
 {
     /**
+     * Regex for names of keys that are secret. The word "key" alone is too common to be masked.
+     *
+     * @internal
+     */
+    public const string KEY_NAMES = '(?:private|access|auth|encryption)[_-]?key';
+
+    /**
      * Sanitize error messages to prevent information disclosure.
      *
      * @param string $message The original error message
@@ -25,8 +32,8 @@ final class SecuritySanitizer
         // List of sensitive patterns to remove or mask
         $sensitivePatterns = [
             // Database credentials
-            '/password=\S+/i' => 'password=***',
-            '/pwd=\S+/i' => 'pwd=***',
+            self::credentialPattern('password', '\S+') => 'password=***',
+            self::credentialPattern('pwd', '\S+') => 'pwd=***',
             '/pass=\S+/i' => 'pass=***',
 
             // Database hosts and connection strings
@@ -57,6 +64,9 @@ final class SecuritySanitizer
 
             // JWT secrets and other secrets (enhanced to catch more patterns)
             '/secret[_-]?key[=:\s]+\S+/i' => 'secret_key=***',
+            self::credentialPattern('secret[_-]?key', '\S+') => 'secret_key=***',
+            self::credentialPattern('secret', '\S+') => 'secret=***',
+            self::credentialPattern(self::KEY_NAMES, '\S+') => 'key=***',
             '/jwt[_-]?secret[=:\s]+\S+/i' => 'jwt_secret=***',
             '/\bsuper_secret_\w+/i' => Mask::MASK_SECRET,
 
@@ -78,6 +88,27 @@ final class SecuritySanitizer
         }
 
         return $sanitized;
+    }
+
+    /**
+     * Build a pattern that finds a named credential in the usual notations.
+     *
+     * Covers key=value, key: value, JSON, var_export() output and URL encoding. A quote after the
+     * key used to hide the value, as in {"password":"hunter2"}.
+     *
+     * Text that follows a closing quote without a space belongs to the value. In SQL and CSV a
+     * doubled quote looks like an empty string, and the secret would stay behind it.
+     *
+     * @internal
+     * @param string $key Regex for the name of the credential
+     * @param string $bareValue Regex for a value without quotes
+     * @return non-empty-string
+     */
+    public static function credentialPattern(string $key, string $bareValue = '[^\s,;]+'): string
+    {
+        return '/' . $key . '(?:\\\\?["\'])?\s*(?:=>|[=:]|%3[AD])\s*'
+            . '(?:(?:"(?:[^"\\\\]|\\\\.)*+"|\'(?:[^\'\\\\]|\\\\.)*+\')++(?:' . $bareValue . ')?|'
+            . $bareValue . ')/is';
     }
 
     /**
@@ -108,7 +139,9 @@ final class SecuritySanitizer
         return $sanitized;
     }
 
-    /** @psalm-suppress UnusedConstructor */
+    /**
+     * Prevent instantiation.
+     */
     private function __construct()
     {}
 }

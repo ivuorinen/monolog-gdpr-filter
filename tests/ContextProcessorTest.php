@@ -6,6 +6,7 @@ namespace Tests;
 
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -394,5 +395,28 @@ final class ContextProcessorTest extends TestCase
         $processor->maskFieldPaths(new DotArrayAccessor(['card' => "1234 \xC3\x28"]));
 
         $this->assertSame(['card_regex_mask_error', 'card'], $paths);
+    }
+
+    /**
+     * An exception from application code can quote credentials, on both ways to a callback.
+     */
+    public function testCallbackErrorsAreSanitizedBeforeTheyAreAudited(): void
+    {
+        $audit = [];
+        $failing = static fn(): never => throw new GdprProcessorException('db password=hunter2');
+        $processor = new ContextProcessor(
+            [],
+            ['field' => $failing],
+            static function (string $path, mixed $original, mixed $masked) use (&$audit): void {
+                $audit[] = [$path, $masked];
+            },
+            static fn(string $val): string => $val
+        );
+
+        $processor->processCustomCallbacks(new DotArrayAccessor(['field' => 'value']));
+        $processor->maskValue('field', 'value', null);
+
+        $entry = ['field_callback_error', 'Callback failed: db password=***'];
+        $this->assertSame([$entry, $entry], $audit);
     }
 }

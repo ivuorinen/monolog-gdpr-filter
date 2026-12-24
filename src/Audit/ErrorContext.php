@@ -92,16 +92,17 @@ final readonly class ErrorContext
     {
         $patterns = [
             // Passwords and secrets
-            '/password[=:]\s*[^\s,;]+/i' => 'password=[REDACTED]',
-            '/secret[=:]\s*[^\s,;]+/i' => 'secret=[REDACTED]',
-            '/api[_-]?key[=:]\s*[^\s,;]+/i' => 'api_key=[REDACTED]',
-            '/token[=:]\s*[^\s,;]+/i' => 'token=[REDACTED]',
+            SecuritySanitizer::credentialPattern('password') => 'password=[REDACTED]',
+            SecuritySanitizer::credentialPattern('secret(?:[_-]?key)?') => 'secret=[REDACTED]',
+            SecuritySanitizer::credentialPattern('api[_-]?key') => 'api_key=[REDACTED]',
+            SecuritySanitizer::credentialPattern(SecuritySanitizer::KEY_NAMES) => 'key=[REDACTED]',
+            SecuritySanitizer::credentialPattern('token') => 'token=[REDACTED]',
             '/bearer\s+\S+/i' => 'bearer [REDACTED]',
 
             // Connection strings
             '/:[^@]+@/' => ':[REDACTED]@',
-            '/user[=:]\s*[^\s,;@]+/i' => 'user=[REDACTED]',
-            '/host[=:]\s*[^\s,;]+/i' => 'host=[REDACTED]',
+            SecuritySanitizer::credentialPattern('user', '[^\s,;@]+') => 'user=[REDACTED]',
+            SecuritySanitizer::credentialPattern('host') => 'host=[REDACTED]',
 
             // File paths (partial - keep filename)
             '/\/(?:var|home|etc|usr|opt)\/[^\s:]+/' => '/[PATH_REDACTED]',

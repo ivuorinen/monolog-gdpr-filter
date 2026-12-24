@@ -394,4 +394,32 @@ class SecuritySanitizerTest extends TestCase
         $this->assertStringNotContainsString('abc123token', $sanitized);
         $this->assertStringContainsString('=***', $sanitized);
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function shortSecretProvider(): array
+    {
+        return [
+            'server name' => ['server=db01.internal down', 'server=*** down'],
+            'secret key' => ['secret_key=abc123', 'secret_key=***'],
+            'secret key without separator' => ['secret_key abc123', 'secret_key=***'],
+            'client secret' => ['client_secret=abc123', 'client_secret=***'],
+            'private key' => ['private-key: abc123', 'key=***'],
+            'JSON' => ['{"secret_key":"abc123"} in line 1', '{"secret_key=*** in line 1'],
+            'SQL quotes' => ["PASSWORD=''abc123''' failed", 'password=*** failed'],
+            'CSV quotes' => ['pwd=""abc123"" failed', 'pwd=*** failed'],
+            'text after a quote' => ['pwd="";abc123 failed', 'pwd=*** failed'],
+        ];
+    }
+
+    /**
+     * No other rule matches these values, so each one shows that its own rule works.
+     */
+    #[Test]
+    #[DataProvider('shortSecretProvider')]
+    public function shortSecretsAreRemoved(string $message, string $expected): void
+    {
+        $this->assertSame($expected, SecuritySanitizer::sanitizeErrorMessage($message));
+    }
 }

@@ -60,4 +60,19 @@ class GdprProcessorException extends Exception
          */
         return new static($message . $contextString, $code, $previous);
     }
+
+    /**
+     * Describe a value without quoting it.
+     *
+     * These exceptions are created because a value could not be masked or audited. Their messages
+     * go to logs and error trackers, so even the first characters would be a disclosure.
+     */
+    protected static function describeValue(mixed $value): string
+    {
+        return match (true) {
+            is_string($value) => sprintf('string (%d bytes)', strlen($value)),
+            is_array($value) => sprintf('array (%d items)', count($value)),
+            default => get_debug_type($value),
+        };
+    }
 }

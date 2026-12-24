@@ -207,32 +207,19 @@ class SecurityRegressionTest extends TestCase
             $this->assertNotEmpty($errorLogs, 'Error should be logged in audit');
 
             $errorLog = reset($errorLogs);
-            if ($errorLog === false) {
-                $this->fail('Error log entry not found');
-            }
-
             $loggedMessage = $errorLog[TestConstants::DATA_MASKED];
 
-            // Test that error message sanitization works (implementation-dependent)
             $sensitiveTerms = [
-                'password=secret123',
+                'secret123',
                 'prod-db.internal.com',
                 'sk_live_abc123def456ghi789',
                 'super_secret_jwt_key_2024',
                 '/var/www/secret-app',
-                'redis://user:pass@'
+                'fake-test-pass',
             ];
 
             foreach ($sensitiveTerms as $term) {
-                if (str_contains((string) $loggedMessage, $term)) {
-                    error_log(
-                        sprintf(
-                            'Warning: Sensitive information not sanitized: %s in message: %s',
-                            $term,
-                            $loggedMessage
-                        )
-                    );
-                }
+                $this->assertStringNotContainsString($term, (string) $loggedMessage);
             }
 
             // Should contain generic error indication

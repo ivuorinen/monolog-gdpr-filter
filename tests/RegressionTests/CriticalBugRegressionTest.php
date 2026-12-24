@@ -439,21 +439,13 @@ class CriticalBugRegressionTest extends TestCase
 
         // Error message should be generic, not expose system details
         $errorLog = reset($errorLogs);
-        if ($errorLog === false) {
-            $this->fail('Error log entry not found');
-        }
-
-        $errorMessage = $errorLog[TestConstants::DATA_MASKED];
+        $errorMessage = (string) $errorLog[TestConstants::DATA_MASKED];
 
         // Should contain generic error info but not sensitive details
-        $this->assertStringContainsString('Rule error:', (string) $errorMessage);
-
-        // Should contain some indication that sensitive information was sanitized
-        // Note: Current implementation may not fully sanitize all patterns
-        $this->assertStringContainsString('Rule error:', (string) $errorMessage);
-
-        // For now, just ensure the error was logged properly
-        $this->assertNotEmpty($errorMessage);
+        $this->assertStringContainsString('Rule error:', $errorMessage);
+        $this->assertStringNotContainsString('sensitive.db.com', $errorMessage);
+        $this->assertStringNotContainsString('secret_user', $errorMessage);
+        $this->assertStringNotContainsString('secret123', $errorMessage);
     }
 
     /**

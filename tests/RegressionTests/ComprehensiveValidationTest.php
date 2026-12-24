@@ -312,19 +312,11 @@ class ComprehensiveValidationTest extends TestCase
                 }
             }
 
-            if ($sensitiveTermsFound !== []) {
-                $this->fail(sprintf(
-                    "Scenario '%s': %d sensitive term(s) still present in masked output",
-                    $scenario,
-                    count($sensitiveTermsFound)
-                ));
-            }
+            $this->assertSame([], $sensitiveTermsFound, 'Scenario: ' . $scenario);
 
             // Clear audit log for next scenario
             $this->auditLog = [];
         }
-
-        $this->assertTrue(true, 'Error sanitization validation completed');
     }
 
     /**
