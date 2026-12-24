@@ -33,12 +33,12 @@ repos:
       - id: yamllint
 
   - repo: https://github.com/scop/pre-commit-shfmt
-    rev: v3.13.1-1
+    rev: v3.15.0-1
     hooks:
       - id: shfmt
 
   - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.11.0
+    rev: v0.12.0
     hooks:
       - id: shellcheck
         args: ["--severity=warning"]
@@ -52,13 +52,17 @@ repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
+      # Fixture credentials under tests/ are allowlisted in .gitleaks.toml;
+      # src/, config/, demo/ and the workflows stay fully covered.
       - id: gitleaks
-        # Fixture credentials under tests/ are allowlisted in .gitleaks.toml;
-        # src/, config/, demo/ and the workflows stay fully covered.
 
   - repo: https://github.com/bridgecrewio/checkov.git
-    rev: "3.4.4"
+    rev: "3.4.16"
     hooks:
       - id: checkov
+        # The hook only runs on Terraform files by default, and this repository has none
+        files: ^(docker/|\.github/workflows/)
         args:
           - "--quiet"
+          - "--skip-path"
+          - "vendor/"
