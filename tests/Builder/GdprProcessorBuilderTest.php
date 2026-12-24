@@ -15,6 +15,8 @@ use Ivuorinen\MonologGdprFilter\Plugins\AbstractMaskingPlugin;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 use Tests\TestHelpers;
@@ -370,5 +372,141 @@ final class GdprProcessorBuilderTest extends TestCase
             ->build();
 
         $this->assertInstanceOf(GdprProcessor::class, $processor);
+    }
+
+    private function configuredPlugin(
+        string $email,
+        int $priority,
+        ?FieldMaskConfig $rule = null
+    ): AbstractMaskingPlugin {
+        return new class ($email, $priority, $rule) extends AbstractMaskingPlugin {
+            public function __construct(
+                private readonly string $email,
+                int $priority,
+                private readonly ?FieldMaskConfig $rule
+            ) {
+                parent::__construct($priority);
+            }
+
+            #[\Override]
+            public function getName(): string
+            {
+                return 'configured';
+            }
+
+            #[\Override]
+            public function getPatterns(): array
+            {
+                return [TestConstants::PATTERN_TEST => $this->email];
+            }
+
+            #[\Override]
+            public function getFieldPaths(): array
+            {
+                return [
+                    TestConstants::CONTEXT_EMAIL => $this->rule
+                        ?? FieldMaskConfig::replace($this->email),
+                ];
+            }
+        };
+    }
+
+    /**
+     * @return array<string, array{FieldMaskConfig|string, FieldMaskConfig, array<string, string>}>
+     */
+    public static function competingRuleProvider(): array
+    {
+        $remove = FieldMaskConfig::remove();
+        $replace = FieldMaskConfig::replace('[PLUGIN]');
+        $regex = FieldMaskConfig::regexMask('/^.*$/', '[REGEX]');
+
+        return [
+            'own removal' => [$remove, $replace, []],
+            'own replacement' => [
+                FieldMaskConfig::replace('[OWN]'),
+                $regex,
+                [TestConstants::CONTEXT_EMAIL => '[OWN]'],
+            ],
+            'own text' => ['[OWN]', $regex, [TestConstants::CONTEXT_EMAIL => '[OWN]']],
+            'removal of the plugin' => [FieldMaskConfig::useProcessorPatterns(), $remove, []],
+            'equal rules' => ['[OWN]', $replace, [TestConstants::CONTEXT_EMAIL => '[PLUGIN]']],
+        ];
+    }
+
+    /**
+     * Neither side can weaken a rule of the other.
+     *
+     * @param array<string, string> $expected
+     */
+    #[DataProvider('competingRuleProvider')]
+    public function testTheStrongerFieldRuleWins(
+        FieldMaskConfig|string $own,
+        FieldMaskConfig $plugin,
+        array $expected
+    ): void {
+        $builder = GdprProcessorBuilder::create()
+            ->addFieldPath(TestConstants::CONTEXT_EMAIL, $own)
+            ->addPlugin($this->configuredPlugin('[PLUGIN]', 10, $plugin));
+        $record = $this->createLogRecord('x', [TestConstants::CONTEXT_EMAIL => 'Jane']);
+
+        // The second build must not take the result of the first one for a rule
+        $results = [$builder->build()($record)->context, $builder->build()($record)->context];
+
+        $this->assertSame([$expected, $expected], $results);
+    }
+
+    public function testAPluginAddedAfterABuildTakesPart(): void
+    {
+        $builder = GdprProcessorBuilder::create()->addPlugin($this->configuredPlugin('[A]', 10));
+        $builder->build();
+        $processor = $builder->addPlugin($this->configuredPlugin('[B]', 20))->build();
+
+        $this->assertSame('[B]', $processor($this->createLogRecord('test'))->message);
+    }
+
+    public function testThePluginThatRunsLastWinsOverOtherPlugins(): void
+    {
+        $processor = GdprProcessorBuilder::create()
+            ->addPlugin($this->configuredPlugin('[LATE]', 20))
+            ->addPlugin($this->configuredPlugin('[EARLY]', 10))
+            ->build();
+
+        $this->assertSame('[LATE]', $processor($this->createLogRecord('test'))->message);
+    }
+
+    private function hookPlugin(): AbstractMaskingPlugin
+    {
+        return new class extends AbstractMaskingPlugin {
+            #[\Override]
+            public function getName(): string
+            {
+                return 'hook-plugin';
+            }
+
+            #[\Override]
+            public function postProcessMessage(string $message): string
+            {
+                return $message . '!';
+            }
+        };
+    }
+
+    #[IgnoreDeprecations]
+    public function testBuildNamesPluginsWhoseHooksItCannotRun(): void
+    {
+        $this->expectUserDeprecationMessageMatches('/hook-plugin.*buildWithPlugins\(\)/');
+
+        $processor = GdprProcessorBuilder::create()->addPlugin($this->hookPlugin())->build();
+
+        $this->assertSame('test', $processor($this->createLogRecord('test'))->message);
+    }
+
+    public function testBuildWithPluginsRunsHooksWithoutANotice(): void
+    {
+        $processor = GdprProcessorBuilder::create()
+            ->addPlugin($this->hookPlugin())
+            ->buildWithPlugins();
+
+        $this->assertSame('test!', $processor($this->createLogRecord('test'))->message);
     }
 }
