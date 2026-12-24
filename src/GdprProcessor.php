@@ -74,6 +74,39 @@ class GdprProcessor implements ProcessorInterface
     }
 
     /**
+     * Mask a field with the patterns of the processor.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::useProcessorPatterns() instead')]
+    public static function maskWithRegex(): FieldMaskConfig
+    {
+        return FieldMaskConfig::useProcessorPatterns();
+    }
+
+    /**
+     * Remove a field from the context.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::remove() instead')]
+    public static function removeField(): FieldMaskConfig
+    {
+        return FieldMaskConfig::remove();
+    }
+
+    /**
+     * Replace the value of a field with a fixed text.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::replace() instead')]
+    public static function replaceWith(string $replacement): FieldMaskConfig
+    {
+        return FieldMaskConfig::replace($replacement);
+    }
+
+    /**
      * Create a rate-limited audit logger wrapper.
      *
      * @param callable(string,mixed,mixed):void $auditLogger The underlying audit logger

@@ -411,4 +411,49 @@ final class UpgradeRegressionTest extends TestCase
         $this->assertStringNotContainsString('Jane', new LineFormatter()->format($record));
         $this->assertSame(Mask::MASK_REDACTED, $record->context['value']);
     }
+
+    /**
+     * @return array<string, array{string, list<string>, FieldMaskConfig, string}>
+     */
+    public static function versionOneHelperProvider(): array
+    {
+        return [
+            'maskWithRegex' => [
+                'maskWithRegex',
+                [],
+                FieldMaskConfig::useProcessorPatterns(),
+                'FieldMaskConfig::useProcessorPatterns()',
+            ],
+            'removeField' => [
+                'removeField',
+                [],
+                FieldMaskConfig::remove(),
+                'FieldMaskConfig::remove()',
+            ],
+            'replaceWith' => [
+                'replaceWith',
+                ['[CC]'],
+                FieldMaskConfig::replace('[CC]'),
+                'FieldMaskConfig::replace()',
+            ],
+        ];
+    }
+
+    /**
+     * The README of version 1.0.0 builds its field rules with these methods.
+     *
+     * @param list<string> $arguments
+     */
+    #[DataProvider('versionOneHelperProvider')]
+    #[IgnoreDeprecations]
+    public function testAHelperOfVersionOneNamesItsReplacement(
+        string $helper,
+        array $arguments,
+        FieldMaskConfig $expected,
+        string $replacement
+    ): void {
+        $this->expectUserDeprecationMessageMatches('/use ' . preg_quote($replacement, '/') . '/i');
+
+        $this->assertEquals($expected, GdprProcessor::$helper(...$arguments));
+    }
 }
