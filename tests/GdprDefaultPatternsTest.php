@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests;
 
 use Tests\TestConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -148,5 +151,83 @@ class GdprDefaultPatternsTest extends TestCase
         // Edge: not a MAC
         $notMac = '001A2B3C4D5E';
         $this->assertSame($notMac, $processor->maskMessage($notMac));
+    }
+
+    /**
+     * Values the documentation lists as covered, in the formats people actually write.
+     *
+     * Every case is embedded in a sentence and compared exactly, because a leftover digit
+     * group ("***PHONE*** 56 78") is still personal data.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function documentedFormatProvider(): array
+    {
+        return [
+            'hetu, letter check character' => [TestConstants::HETU_ALT, MaskConstants::MASK_HETU],
+            'hetu, digit check character' => ['010190-1234', MaskConstants::MASK_HETU],
+            'hetu, 2000s separator A' => ['010105A1235', MaskConstants::MASK_HETU],
+            'hetu, 2023 separator Y' => ['010190Y1234', MaskConstants::MASK_HETU],
+            'hetu, 2023 separator B' => ['010105B123X', MaskConstants::MASK_HETU],
+            'visa, spaces' => [TestConstants::CC_VISA_FORMATTED, MaskConstants::MASK_CC],
+            'visa, hyphens' => [TestConstants::CC_VISA, MaskConstants::MASK_CC],
+            'mastercard, hyphens' => [TestConstants::CC_MASTERCARD, MaskConstants::MASK_CC],
+            'amex, grouped' => [TestConstants::CC_AMEX, MaskConstants::MASK_CC],
+            'amex, compact' => ['378282246310005', MaskConstants::MASK_CC],
+            'diners, compact' => ['30569309025904', MaskConstants::MASK_CC],
+            'german iban, grouped' => [TestConstants::IBAN_DE, MaskConstants::MASK_IBAN],
+            'german iban, compact' => ['DE89370400440532013000', MaskConstants::MASK_IBAN],
+            'british iban' => ['GB29 NWBK 6016 1331 9268 19', MaskConstants::MASK_IBAN],
+            'norwegian iban, shortest' => ['NO93 8601 1117 947', MaskConstants::MASK_IBAN],
+            'ipv4' => [TestConstants::IP_ADDRESS, '***IPv4***'],
+            'ipv6, full' => ['2001:db8:85a3:0:0:8a2e:370:7334', '***IPv6***'],
+            'ipv6, compressed' => ['2001:db8::1', '***IPv6***'],
+            'ipv6, link local' => ['fe80::1', '***IPv6***'],
+            'french phone, pairs' => ['+33 6 12 34 56 78', MaskConstants::MASK_PHONE],
+            'norwegian phone, pairs' => ['+47 22 12 34 56', MaskConstants::MASK_PHONE],
+            'stripe key' => ['sk_test_4eC39HqLyjWDarjt', MaskConstants::MASK_APIKEY],
+            'vehicle plate' => ['ABC-123', MaskConstants::MASK_VEHICLE],
+            'vehicle plate that looks like a hash' => ['SHA-256', MaskConstants::MASK_VEHICLE],
+        ];
+    }
+
+    #[DataProvider('documentedFormatProvider')]
+    public function testDocumentedFormatIsMaskedCompletely(string $value, string $mask): void
+    {
+        $processor = new GdprProcessor(DefaultPatterns::get());
+
+        $this->assertSame(
+            'value ' . $mask . ' was logged',
+            $processor->maskMessage('value ' . $value . ' was logged')
+        );
+    }
+
+    /**
+     * Ordinary log text that the broad vehicle and IPv6 shapes must leave readable.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function ordinaryTextProvider(): array
+    {
+        return [
+            'http method and status' => ['GET 200'],
+            'http status and reason' => ['status 200 OK'],
+            'standard' => ['ISO 8601'],
+            'character set' => ['charset ISO-8859-1'],
+            'amount before currency' => ['paid 550 USD'],
+            'amount after currency' => ['paid EUR 1200'],
+            'size' => ['used 512 MB'],
+            'static method call' => ['DB::add failed'],
+            'time of day' => ['at 12:30:45'],
+            'uppercase words after a code' => ['BE12 DONE'],
+        ];
+    }
+
+    #[DataProvider('ordinaryTextProvider')]
+    public function testOrdinaryLogTextIsLeftReadable(string $text): void
+    {
+        $processor = new GdprProcessor(DefaultPatterns::get());
+
+        $this->assertSame($text, $processor->maskMessage($text));
     }
 }

@@ -84,4 +84,27 @@ final class UpgradeRegressionTest extends TestCase
         $processor = new GdprProcessor([$pattern => '[TEXT]']);
         $this->assertSame('[TEXT]', $processor->regExpMessage('two words'));
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function defaultPatternProvider(): array
+    {
+        return [
+            'IPv4 inside IPv6' => ['from fe80::192.168.1.10 ok', 'from ***IPv6*** ok'],
+            'identity code in a token' => ['240101-1234-kJ8sQx92LmZpT7', Mask::MASK_APIKEY],
+            'card number in a token' => ['341234567890123-kJ8sQx92LmZ', Mask::MASK_APIKEY],
+            'IBAN' => ['DE89370400440532013000', Mask::MASK_IBAN],
+            'insurance card' => ['12-3456-7890-1234-5678', Mask::MASK_EHIC],
+        ];
+    }
+
+    #[DataProvider('defaultPatternProvider')]
+    public function testABroaderDefaultPatternLeavesNoRest(string $value, string $expected): void
+    {
+        $this->assertSame(
+            $expected,
+            new GdprProcessor(DefaultPatterns::get())->regExpMessage($value)
+        );
+    }
 }
