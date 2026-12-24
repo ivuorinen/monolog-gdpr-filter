@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter;
 
 use Error;
+use Throwable;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 
 /**
@@ -59,13 +60,13 @@ final class MaskingOrchestrator
         $this->arrayAccessorFactory = $arrayAccessorFactory ?? ArrayAccessorFactory::default();
 
         // Initialize data type masker
-        $this->dataTypeMasker = new DataTypeMasker($dataTypeMasks, $auditLogger);
+        $this->dataTypeMasker = new DataTypeMasker($dataTypeMasks, $this->audit(...));
 
         // Initialize recursive processor for data structure processing
         $this->recursiveProcessor = new RecursiveProcessor(
             $this->regExpMessage(...),
             $this->dataTypeMasker,
-            $auditLogger,
+            $this->audit(...),
             $maxDepth
         );
 
@@ -73,14 +74,14 @@ final class MaskingOrchestrator
         /** @psalm-suppress InvalidArgument - recursiveMask is intentionally impure due to audit logging */
         $this->jsonMasker = new JsonMasker(
             $this->recursiveProcessor->recursiveMask(...),
-            $auditLogger
+            $this->audit(...)
         );
 
         // Initialize context processor for field-level operations
         $this->contextProcessor = new ContextProcessor(
             $fieldPaths,
             $customCallbacks,
-            $auditLogger,
+            $this->audit(...),
             $this->regExpMessage(...)
         );
     }
@@ -279,9 +280,11 @@ final class MaskingOrchestrator
             return null;
         }
 
-        if ($this->auditLogger !== null) {
-            ($this->auditLogger)('malformed_utf8_scrubbed', $subject, 'Retrying masking on scrubbed value');
-        }
+        $this->audit(
+            'malformed_utf8_scrubbed',
+            $subject,
+            'Retrying masking on scrubbed value'
+        );
 
         /** @psalm-suppress ArgumentTypeCoercion */
         return preg_replace($regex, $replacement, mb_scrub($subject, 'UTF-8'), -1, $count);
@@ -326,12 +329,34 @@ final class MaskingOrchestrator
     /**
      * Set the audit logger callable.
      *
+     * Every collaborator reports through audit(), which reads this property on each call. None of
+     * them can therefore keep sending original values to a logger that was replaced or removed.
+     *
      * @param callable(string,mixed,mixed):void|null $auditLogger
      */
     public function setAuditLogger(?callable $auditLogger): void
     {
         $this->auditLogger = $auditLogger;
-        $this->contextProcessor->setAuditLogger($auditLogger);
-        $this->recursiveProcessor->setAuditLogger($auditLogger);
+    }
+
+    /**
+     * Report to the audit logger, if there is one.
+     *
+     * A failing audit sink must not break the log call that triggered it. The failure goes to
+     * PHP's error log with the class name only, because the message may quote the original value.
+     *
+     * @internal Shared with GdprProcessor
+     */
+    public function audit(string $path, mixed $original, mixed $masked): void
+    {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        try {
+            ($this->auditLogger)($path, $original, $masked);
+        } catch (Throwable $e) {
+            error_log('GDPR audit logger failed: ' . $e::class);
+        }
     }
 }

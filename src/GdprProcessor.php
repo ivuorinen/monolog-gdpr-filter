@@ -25,11 +25,6 @@ class GdprProcessor implements ProcessorInterface
     private readonly MaskingOrchestrator $orchestrator;
 
     /**
-     * @var callable(string,mixed,mixed):void|null
-     */
-    private $auditLogger;
-
-    /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
      * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback(value): string
@@ -53,8 +48,6 @@ class GdprProcessor implements ProcessorInterface
         private readonly array $conditionalRules = [],
         ?ArrayAccessorFactory $arrayAccessorFactory = null
     ) {
-        $this->auditLogger = $auditLogger;
-
         // Validate all constructor parameters using InputValidator
         InputValidator::validateAll(
             $patterns,
@@ -146,23 +139,22 @@ class GdprProcessor implements ProcessorInterface
             try {
                 if (!$ruleCallback($record)) {
                     // Log which rule prevented masking
-                    if ($this->auditLogger !== null) {
-                        ($this->auditLogger)(
-                            'conditional_skip',
-                            $ruleName,
-                            'Masking skipped due to conditional rule'
-                        );
-                    }
+                    $this->orchestrator->audit(
+                        'conditional_skip',
+                        $ruleName,
+                        'Masking skipped due to conditional rule'
+                    );
 
                     return false;
                 }
             } catch (Throwable $e) {
                 // If a rule throws an exception, log it and default to applying masking
-                if ($this->auditLogger !== null) {
-                    $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
-                    $errorMsg = 'Rule error: ' . $sanitized;
-                    ($this->auditLogger)('conditional_error', $ruleName, $errorMsg);
-                }
+                $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
+                $this->orchestrator->audit(
+                    'conditional_error',
+                    $ruleName,
+                    'Rule error: ' . $sanitized
+                );
 
                 continue;
             }
@@ -212,7 +204,6 @@ class GdprProcessor implements ProcessorInterface
      */
     public function setAuditLogger(?callable $auditLogger): void
     {
-        $this->auditLogger = $auditLogger;
         $this->orchestrator->setAuditLogger($auditLogger);
     }
 
