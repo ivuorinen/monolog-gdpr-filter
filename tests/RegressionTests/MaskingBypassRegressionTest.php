@@ -146,8 +146,16 @@ final class MaskingBypassRegressionTest extends TestCase
     public static function embeddedValueProvider(): array
     {
         return [
-            'email' => ['user %s logged in', TestConstants::EMAIL_JOHN_DOE, Mask::MASK_EMAIL],
-            'phone' => ['called %s today', TestConstants::PHONE_INTL, Mask::MASK_PHONE],
+            TestConstants::CONTEXT_EMAIL => [
+                'user %s logged in',
+                TestConstants::EMAIL_JOHN_DOE,
+                Mask::MASK_EMAIL,
+            ],
+            TestConstants::CONTEXT_PHONE => [
+                'called %s today',
+                TestConstants::PHONE_INTL,
+                Mask::MASK_PHONE,
+            ],
             'iban' => ['paid to %s ok', TestConstants::IBAN_FI, Mask::MASK_IBAN],
             'us ssn' => ['ssn is %s here', TestConstants::SSN_US, Mask::MASK_USSSN],
             'bearer' => ['auth Bearer %s ok', TestConstants::BEARER_TOKEN, Mask::MASK_TOKEN],
@@ -191,19 +199,19 @@ final class MaskingBypassRegressionTest extends TestCase
         return [
             'empty object preserved' => [
                 '{"meta": {}, "v": "secret"}',
-                '{"meta":{},"v":"***"}',
+                '{"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'bracket inside a string' => [
                 '{"note": "array literal [] here", "meta": {}, "v": "secret"}',
-                '{"note":"array literal [] here","meta":{},"v":"***"}',
+                '{"note":"array literal [] here","meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'nested empty objects' => [
                 '{"a": {}, "b": {"c": {}}, "v": "secret"}',
-                '{"a":{},"b":{"c":{}},"v":"***"}',
+                '{"a":{},"b":{"c":{}},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'empty array stays an array' => [
                 '{"list": [], "meta": {}, "v": "secret"}',
-                '{"list":[],"meta":{},"v":"***"}',
+                '{"list":[],"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
         ];
     }
@@ -236,8 +244,14 @@ final class MaskingBypassRegressionTest extends TestCase
         $processor = new GdprProcessor(patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_GENERIC]);
         $json = '{"meta": {}, "v": "secret"}';
 
-        $this->assertSame('{"meta":{},"v":"***"}', $processor->regExpMessage($json));
-        $this->assertSame('{"meta": {}, "v": "***"}', $processor->maskMessage($json));
+        $this->assertSame(
+            '{"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
+            $processor->regExpMessage($json)
+        );
+        $this->assertSame(
+            '{"meta": {}, "v": "' . Mask::MASK_GENERIC . '"}',
+            $processor->maskMessage($json)
+        );
     }
 
     /**

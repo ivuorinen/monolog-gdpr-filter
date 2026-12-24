@@ -19,7 +19,6 @@ final class TestConstants
     public const string EMAIL_USER = 'user@example.com';
     public const string EMAIL_TEST = 'test@example.com';
     public const string EMAIL_ADMIN = 'admin@example.com';
-    public const string EMAIL_JANE_DOE = 'jane.doe@example.com';
 
     // Social Security Numbers
     public const string SSN_US = '123-45-6789';
@@ -39,7 +38,6 @@ final class TestConstants
 
     // IP Addresses (RFC 5737 documentation ranges - safe for test use)
     public const string IP_ADDRESS = '192.0.2.100';
-    public const string IP_ADDRESS_ALT = '192.0.2.1';
     public const string IP_ADDRESS_PUBLIC = '198.51.100.1';
 
     // Names
@@ -58,39 +56,24 @@ final class TestConstants
 
     // MAC Addresses
     public const string MAC_ADDRESS = '00:1B:44:11:3A:B7';
-    public const string MAC_ADDRESS_ALT = 'A1:B2:C3:D4:E5:F6';
 
     // URLs and Domains
     public const string DOMAIN = 'example.com';
-    public const string URL_HTTP = 'http://example.com';
-    public const string URL_HTTPS = 'https://example.com';
 
     // User IDs and Numbers
-    public const int USER_ID = 12345;
-    public const int USER_ID_ALT = 67890;
     public const string SESSION_ID = 'sess_abc123def456';
 
     // Sensitive field values (for testing masking - not real credentials)
     public const string CREDENTIAL_VALUE = 'example_value_for_testing';
     public const string API_KEY = 'test_1234567890abcdef';
-    public const string API_KEY_TEST = 'api_key_test_placeholder';
     public const string BEARER_TOKEN = 'bearer_token_placeholder';
 
     // Identity Documents
     public const string PASSPORT = 'A123456';
     public const string DOB = '1990-12-31';
 
-    // Credit Card Formatted
-    public const string CC_FORMATTED = '1234-5678-9012-3456';
-
-    // Amounts and Numbers
-    public const float AMOUNT_CURRENCY = 99.99;
-    public const float AMOUNT_LARGE = 1234.56;
-    public const int CVV = 123;
-
     // Messages
     public const string MESSAGE_DEFAULT = 'Test message';
-    public const string MESSAGE_SENSITIVE = 'Sensitive data detected';
     public const string MESSAGE_ERROR = 'Error occurred';
     public const string MESSAGE_BASE = 'Base message';
     public const string MESSAGE_WITH_EMAIL = 'Message with test@example.com';

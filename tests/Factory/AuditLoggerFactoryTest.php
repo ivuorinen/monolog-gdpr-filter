@@ -7,6 +7,7 @@ namespace Tests\Factory;
 use Closure;
 use Ivuorinen\MonologGdprFilter\Factory\AuditLoggerFactory;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
@@ -98,12 +99,11 @@ final class AuditLoggerFactoryTest extends TestCase
         $this->assertInstanceOf(Closure::class, $result);
     }
 
+    #[DoesNotPerformAssertions]
     public function testCreateNullLoggerDoesNothing(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $factory = AuditLoggerFactory::create();
         $logger = $factory->createNullLogger();
 

@@ -466,7 +466,7 @@ class MaskingStrategiesTest extends TestCase
 
         $stats = $manager->getStatistics();
 
-        $this->assertEquals(2, $stats['total_strategies']);
+        $this->assertSame(2, $stats['total_strategies']);
         $this->assertArrayHasKey('RegexMaskingStrategy', $stats['strategy_types']);
         $this->assertArrayHasKey('DataTypeMaskingStrategy', $stats['strategy_types']);
         $this->assertArrayHasKey('90-100 (Critical)', $stats['priority_distribution']);

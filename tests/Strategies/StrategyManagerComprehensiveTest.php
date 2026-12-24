@@ -59,10 +59,13 @@ final class StrategyManagerComprehensiveTest extends TestCase
         $strategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
         $manager = new StrategyManager([$strategy]);
 
+        $this->assertSame([$strategy], $manager->getSortedStrategies());
+
         $result = $manager->removeStrategy($strategy);
 
         $this->assertTrue($result);
-        $this->assertCount(0, $manager->getAllStrategies());
+        $this->assertSame([], $manager->getAllStrategies());
+        $this->assertSame([], $manager->getSortedStrategies());
     }
 
     public function testRemoveStrategyReturnsFalseWhenNotFound(): void
@@ -86,10 +89,13 @@ final class StrategyManagerComprehensiveTest extends TestCase
 
         $manager = new StrategyManager([$regex1, $regex2, $dataType]);
 
+        $this->assertCount(3, $manager->getSortedStrategies());
+
         $removed = $manager->removeStrategiesByClass(RegexMaskingStrategy::class);
 
         $this->assertSame(2, $removed);
-        $this->assertCount(1, $manager->getAllStrategies());
+        $this->assertSame([$dataType], $manager->getAllStrategies());
+        $this->assertSame([$dataType], $manager->getSortedStrategies());
     }
 
     public function testRemoveStrategiesByClassReturnsZeroWhenNoneFound(): void

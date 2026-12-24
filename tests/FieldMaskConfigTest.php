@@ -16,8 +16,8 @@ use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
  *
  * @api
  */
-#[CoversClass(className: FieldMaskConfig::class)]
-#[CoversMethod(className: FieldMaskConfig::class, methodName: '__construct')]
+#[CoversClass(FieldMaskConfig::class)]
+#[CoversMethod(FieldMaskConfig::class, '__construct')]
 class FieldMaskConfigTest extends TestCase
 {
     public function testMaskRegexConfig(): void

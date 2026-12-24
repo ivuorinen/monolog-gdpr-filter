@@ -32,7 +32,6 @@ use stdClass;
  * Each test method corresponds to a specific bug that was identified and fixed.
  *
  * @psalm-api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated PatternValidator API
  */
 #[CoversClass(GdprProcessor::class)]
 #[CoversClass(RateLimiter::class)]
@@ -47,7 +46,6 @@ class CriticalBugRegressionTest extends TestCase
         parent::setUp();
 
         // Clear any static state
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
     }
 
@@ -224,9 +222,6 @@ class CriticalBugRegressionTest extends TestCase
     #[Test]
     public function patternCacheHandlesConcurrentAccess(): void
     {
-        // Clear cache first
-        PatternValidator::clearCache();
-
         // Create multiple processors with same patterns concurrently
         $patterns = [
             '/email\w+@\w+\.\w+/' => MaskConstants::MASK_EMAIL,
@@ -524,7 +519,6 @@ class CriticalBugRegressionTest extends TestCase
     protected function tearDown(): void
     {
         // Clean up any static state
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
 
         parent::tearDown();

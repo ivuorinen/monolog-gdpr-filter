@@ -9,6 +9,7 @@ use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -280,12 +281,11 @@ final class ContextProcessorTest extends TestCase
         $this->assertFalse($result['remove']);
     }
 
+    #[DoesNotPerformAssertions]
     public function testLogAuditDoesNothingWhenNoLogger(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $regexProcessor = fn(string $val): string => $val;
         $processor = new ContextProcessor([], [], null, $regexProcessor);
 

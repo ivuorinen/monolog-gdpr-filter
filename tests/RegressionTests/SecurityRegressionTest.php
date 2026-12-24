@@ -60,7 +60,6 @@ class SecurityRegressionTest extends TestCase
         parent::setUp();
 
         // Clear any static state
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
     }
 
@@ -449,9 +448,6 @@ class SecurityRegressionTest extends TestCase
     #[Test]
     public function concurrentAccessSafety(): void
     {
-        // Clear cache to start fresh
-        PatternValidator::clearCache();
-
         $patterns = [
             '/email\w+@\w+\.\w+/' => MaskConstants::MASK_EMAIL,
             '/phone\d{10}/' => MaskConstants::MASK_PHONE,
@@ -487,7 +483,11 @@ class SecurityRegressionTest extends TestCase
         }
 
         // All results should be identical (no race conditions)
-        $expectedMessage = $results[0];
+        $expectedMessage = sprintf(
+            'Contact %s or %s',
+            MaskConstants::MASK_EMAIL,
+            MaskConstants::MASK_PHONE
+        );
         foreach ($results as $index => $result) {
             $this->assertSame(
                 $expectedMessage,
@@ -580,17 +580,7 @@ class SecurityRegressionTest extends TestCase
 
         $result = $processor($testRecord);
 
-        // Test that callback execution works safely
-        $this->assertInstanceOf(LogRecord::class, $result);
-
-        // Check if callback was executed (implementation-dependent)
-        if (isset($result->context['safe_field'])) {
-            $value = $result->context['safe_field'];
-            $this->assertTrue(
-                $value === 'masked_14' || $value === TestConstants::CONTEXT_SENSITIVE_DATA,
-                'Field should be either processed by callback or left unchanged'
-            );
-        }
+        $this->assertSame(['safe_field' => 'masked_14'], $result->context);
     }
 
     /**
@@ -647,7 +637,6 @@ class SecurityRegressionTest extends TestCase
     protected function tearDown(): void
     {
         // Clean up any static state
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
 
         parent::tearDown();

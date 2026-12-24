@@ -234,7 +234,7 @@ final class RegexMaskingStrategyEnhancedTest extends TestCase
         $patterns = [TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED];
         $strategy = new RegexMaskingStrategy($patterns);
 
-        $this->assertEquals(60, $strategy->getPriority());
+        $this->assertSame(60, $strategy->getPriority());
     }
 
     public function testGetPriorityCustomValue(): void
@@ -242,7 +242,7 @@ final class RegexMaskingStrategyEnhancedTest extends TestCase
         $patterns = [TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED];
         $strategy = new RegexMaskingStrategy($patterns, [], [], 75);
 
-        $this->assertEquals(75, $strategy->getPriority());
+        $this->assertSame(75, $strategy->getPriority());
     }
 
     public function testGetConfiguration(): void

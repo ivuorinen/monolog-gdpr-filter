@@ -23,7 +23,7 @@ class CustomExceptionsTest extends TestCase
         $exception = new GdprProcessorException(TestConstants::MESSAGE_DEFAULT, 123);
 
         $this->assertSame(TestConstants::MESSAGE_DEFAULT, $exception->getMessage());
-        $this->assertEquals(123, $exception->getCode());
+        $this->assertSame(123, $exception->getCode());
     }
 
     public function testGdprProcessorExceptionWithContext(): void
@@ -63,7 +63,7 @@ class CustomExceptionsTest extends TestCase
             'PCRE Error: Internal PCRE error',
             $exception->getMessage()
         );
-        $this->assertEquals(
+        $this->assertSame(
             PREG_INTERNAL_ERROR,
             $exception->getCode()
         );
@@ -75,7 +75,7 @@ class CustomExceptionsTest extends TestCase
 
         $this->assertStringContainsString("Invalid regex pattern '/test[/'", $exception->getMessage());
         $this->assertStringContainsString('Pattern compilation failed', $exception->getMessage());
-        $this->assertEquals(PREG_INTERNAL_ERROR, $exception->getCode());
+        $this->assertSame(PREG_INTERNAL_ERROR, $exception->getCode());
     }
 
     public function testInvalidRegexPatternExceptionRedosVulnerable(): void

@@ -33,8 +33,8 @@ class DataTypeMaskingTest extends TestCase
         $this->assertArrayHasKey('boolean', $masks);
         $this->assertArrayHasKey('array', $masks);
         $this->assertArrayHasKey('object', $masks);
-        $this->assertEquals(MaskConstants::MASK_INT, $masks['integer']);
-        $this->assertEquals(MaskConstants::MASK_STRING, $masks['string']);
+        $this->assertSame(MaskConstants::MASK_INT, $masks['integer']);
+        $this->assertSame(MaskConstants::MASK_STRING, $masks['string']);
     }
 
     public function testIntegerMasking(): void

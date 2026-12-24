@@ -14,26 +14,16 @@ use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Ivuorinen\MonologGdprFilter\PatternValidator;
 use Tests\TestConstants;
 
 /**
  * Tests for the GdprProcessor class.
  *
  * @api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated validation methods
  */
 #[CoversClass(GdprProcessor::class)]
 class GdprProcessorValidationTest extends TestCase
 {
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clear pattern cache between tests
-        PatternValidator::clearCache();
-        parent::tearDown();
-    }
-
     #[Test]
     public function constructorThrowsExceptionForNonStringPatternKey(): void
     {

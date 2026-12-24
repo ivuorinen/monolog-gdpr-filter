@@ -7,6 +7,7 @@ namespace Tests;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
@@ -172,12 +173,11 @@ final class GdprProcessorComprehensiveTest extends TestCase
         ]);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidatePatternsArrayWithValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         // Should not throw exception
         GdprProcessor::validatePatternsArray([
             TestConstants::PATTERN_DIGITS => Mask::MASK_MASKED,

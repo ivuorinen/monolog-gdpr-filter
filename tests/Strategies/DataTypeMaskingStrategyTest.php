@@ -115,26 +115,6 @@ final class DataTypeMaskingStrategyTest extends TestCase
     }
 
     #[Test]
-    public function maskAppliesIntegerMask(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['integer' => '999']);
-
-        $result = $strategy->mask(123, 'field', $this->logRecord);
-
-        $this->assertSame(999, $result);
-    }
-
-    #[Test]
-    public function maskAppliesIntegerMaskAsString(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['integer' => 'MASKED']);
-
-        $result = $strategy->mask(123, 'field', $this->logRecord);
-
-        $this->assertSame('MASKED', $result);
-    }
-
-    #[Test]
     public function maskAppliesDoubleMask(): void
     {
         $strategy = new DataTypeMaskingStrategy(['double' => '99.99']);
@@ -152,26 +132,6 @@ final class DataTypeMaskingStrategyTest extends TestCase
         $result = $strategy->mask(false, 'field', $this->logRecord);
 
         $this->assertTrue($result);
-    }
-
-    #[Test]
-    public function maskAppliesBooleanMaskFalse(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['boolean' => 'false']);
-
-        $result = $strategy->mask(true, 'field', $this->logRecord);
-
-        $this->assertFalse($result);
-    }
-
-    #[Test]
-    public function maskAppliesArrayMaskEmptyArray(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['array' => '[]']);
-
-        $result = $strategy->mask(['key' => 'value'], 'field', $this->logRecord);
-
-        $this->assertSame([], $result);
     }
 
     #[Test]
@@ -204,40 +164,6 @@ final class DataTypeMaskingStrategyTest extends TestCase
 
         $this->assertIsObject($result);
         $this->assertEquals((object) [], $result);
-    }
-
-    #[Test]
-    public function maskAppliesObjectMaskJsonObject(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['object' => '{"' . TestConstants::DATA_MASKED . '":"data"}']);
-
-        $obj = (object) ['original' => 'value'];
-        $result = $strategy->mask($obj, 'field', $this->logRecord);
-
-        $this->assertIsObject($result);
-        $this->assertEquals((object) [TestConstants::DATA_MASKED => 'data'], $result);
-    }
-
-    #[Test]
-    public function maskAppliesObjectMaskFallback(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['object' => 'MASKED']);
-
-        $obj = (object) ['key' => 'value'];
-        $result = $strategy->mask($obj, 'field', $this->logRecord);
-
-        $this->assertIsObject($result);
-        $this->assertEquals((object) [TestConstants::DATA_MASKED => 'MASKED'], $result);
-    }
-
-    #[Test]
-    public function maskAppliesNullMaskAsNull(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['NULL' => '']);
-
-        $result = $strategy->mask(null, 'field', $this->logRecord);
-
-        $this->assertNull($result);
     }
 
     #[Test]

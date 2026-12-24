@@ -9,6 +9,7 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\InputValidator;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -18,12 +19,11 @@ use Tests\TestConstants;
 final class InputValidatorTest extends TestCase
 {
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateAllPassesWithValidInputs(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $patterns = [TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_GENERIC];
         $fieldPaths = [TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_GENERIC];
         $customCallbacks = ['user.id' => fn($value): string => (string) $value];
@@ -95,12 +95,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validatePatternsPassesForValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validatePatterns([
             TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
             TestConstants::PATTERN_SAFE => TestConstants::MASK_REDACTED_PLAIN,
@@ -159,12 +158,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateFieldPathsPassesForValidPaths(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $ssnConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_SSN_FORMAT,
             MaskConstants::MASK_SSN_PATTERN
@@ -220,12 +218,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateCustomCallbacksPassesForValidCallbacks(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateCustomCallbacks([
             'user.id' => fn($value): string => (string) $value,
             TestConstants::FIELD_USER_NAME => fn($value) => strtoupper((string) $value),
@@ -247,22 +244,20 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateAuditLoggerPassesForNull(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateAuditLogger(null);
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateAuditLoggerPassesForCallable(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateAuditLogger(
             static fn (string $field, mixed $old, mixed $new): null => null
         );
@@ -311,12 +306,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateMaxDepthPassesForValidValue(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateMaxDepth(10);
         InputValidator::validateMaxDepth(1);
         InputValidator::validateMaxDepth(1000);
@@ -379,12 +373,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateDataTypeMasksPassesForValidTypes(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateDataTypeMasks([
             'integer' => MaskConstants::MASK_GENERIC,
             'double' => MaskConstants::MASK_GENERIC,
@@ -440,12 +433,11 @@ final class InputValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateConditionalRulesPassesForValidRules(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         InputValidator::validateConditionalRules([
             'rule1' => fn($value): bool => $value > 100,
             'rule2' => is_string(...),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
@@ -13,9 +14,9 @@ use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
-use Monolog\JsonSerializableDateTimeImmutable;
 use Monolog\Level;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\TestCase;
@@ -43,7 +44,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -62,7 +63,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Sensitive info',
@@ -82,7 +83,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Payment processed',
@@ -104,7 +105,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths, $customCallbacks);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Name logged',
@@ -127,7 +128,7 @@ class GdprProcessorTest extends TestCase
         };
         $processor = $this->createProcessor($patterns, $fieldPaths, [], $auditLogger);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -191,7 +192,7 @@ class GdprProcessorTest extends TestCase
         $patterns = DefaultPatterns::get();
         $processor = $this->createProcessor($patterns);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Sensitive info',
@@ -219,7 +220,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -238,7 +239,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'User registered',
@@ -257,7 +258,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -361,12 +362,11 @@ class GdprProcessorTest extends TestCase
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $logger);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidatePatternsArraySucceedsWithValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $patterns = [
             TestConstants::PATTERN_EMAIL_FULL => Mask::MASK_EMAIL,
             TestConstants::PATTERN_SSN_FORMAT => Mask::MASK_SSN,

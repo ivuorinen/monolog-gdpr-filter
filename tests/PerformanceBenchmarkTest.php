@@ -21,7 +21,6 @@ use Ivuorinen\MonologGdprFilter\PatternValidator;
  * These tests measure and validate the performance improvements.
  *
  * @api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated PatternValidator API
  */
 class PerformanceBenchmarkTest extends TestCase
 {
@@ -187,32 +186,33 @@ class PerformanceBenchmarkTest extends TestCase
 
     public function testPatternCachingEffectiveness(): void
     {
-        // Clear any existing cache
-        PatternValidator::clearCache();
-
-        $this->assertSame([], PatternValidator::getCache(), 'Cache should start empty');
+        $validator = PatternValidator::create();
 
         $patterns = DefaultPatterns::get();
 
         // Validating a pattern records its result, so repeat validations are cache hits.
         foreach (array_keys($patterns) as $pattern) {
-            $this->assertTrue(PatternValidator::isValid($pattern), "Default pattern invalid: {$pattern}");
+            $this->assertTrue($validator->validate($pattern), 'Invalid: ' . $pattern);
         }
 
-        $cache = PatternValidator::getCache();
+        $cache = $validator->getInstanceCache();
         $this->assertCount(count($patterns), $cache, 'Every validated pattern should be cached once');
 
         // Re-validating must be served from the cache: same results, no new entries.
         foreach (array_keys($patterns) as $pattern) {
-            $this->assertTrue(PatternValidator::isValid($pattern));
+            $this->assertTrue($validator->validate($pattern));
         }
 
-        $this->assertSame($cache, PatternValidator::getCache(), 'Re-validation must not change the cache');
+        $this->assertSame(
+            $cache,
+            $validator->getInstanceCache(),
+            'Re-validation must not change the cache'
+        );
 
         // An invalid pattern is cached as invalid rather than being retried.
-        $this->assertFalse(PatternValidator::isValid('/[unclosed/'));
-        $this->assertArrayHasKey('/[unclosed/', PatternValidator::getCache());
-        $this->assertFalse(PatternValidator::getCache()['/[unclosed/']);
+        $this->assertFalse($validator->validate('/[unclosed/'));
+        $this->assertArrayHasKey('/[unclosed/', $validator->getInstanceCache());
+        $this->assertFalse($validator->getInstanceCache()['/[unclosed/']);
     }
 
     public function testMemoryUsageWithGarbageCollection(): void
@@ -325,7 +325,6 @@ class PerformanceBenchmarkTest extends TestCase
 
     public function testBenchmarkComparison(): void
     {
-        // Compare optimized vs simple implementation
         $patterns = DefaultPatterns::get();
         $testMessage = 'Email: john@example.com, SSN: ' . TestConstants::SSN_US
             . ', Phone: +1-555-123-4567, IP: 192.168.1.1';
@@ -342,29 +341,6 @@ class PerformanceBenchmarkTest extends TestCase
         }
 
         $optimizedTime = ((microtime(true) - $startTime) * 1000.0);
-
-        // Simple benchmark without optimization features
-        // (We can't easily disable optimizations, so we just measure the current performance)
-        microtime(true);
-        for ($i = 0; $i < $iterations; $i++) {
-            foreach ($patterns as $pattern => $replacement) {
-                if ($pattern === '') {
-                    continue;
-                }
-                $testMessage = preg_replace(
-                    $pattern,
-                    $replacement,
-                    $testMessage
-                ) ?? $testMessage;
-            }
-        }
-
-        microtime(true);
-
-        // Performance Comparison ({$iterations} iterations):
-        // - Optimized processor: {$optimizedTime}ms
-        // - Simple processing: {$simpleTime}ms
-        // - Improvement: {(($simpleTime - $optimizedTime) / $simpleTime) * 100}%
 
         // The optimized version should perform reasonably well
         $avgOptimizedTime = $optimizedTime / (float) $iterations;

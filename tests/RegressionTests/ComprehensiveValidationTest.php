@@ -38,7 +38,6 @@ use Tests\TestConstants;
  * 5. Laravel Integration - Fixed undefined variables and imports
  *
  * @psalm-api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated validation methods
  */
 #[CoversClass(GdprProcessor::class)]
 #[CoversClass(RateLimiter::class)]
@@ -57,7 +56,6 @@ class ComprehensiveValidationTest extends TestCase
         parent::setUp();
 
         // Clear any static state before each test
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
         $this->auditLog = [];
 
@@ -523,7 +521,6 @@ class ComprehensiveValidationTest extends TestCase
     protected function tearDown(): void
     {
         // Clean up any static state
-        PatternValidator::clearCache();
         RateLimiter::clearAll();
 
         parent::tearDown();

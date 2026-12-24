@@ -38,7 +38,7 @@ final class StrategyManagerEnhancedTest extends TestCase
         // Remove all RegexMaskingStrategy instances
         $removedCount = $manager->removeStrategiesByClass(RegexMaskingStrategy::class);
 
-        $this->assertEquals(2, $removedCount);
+        $this->assertSame(2, $removedCount);
         $this->assertCount(1, $manager->getAllStrategies());
 
         // Check that only DataTypeMaskingStrategy remains
@@ -56,7 +56,7 @@ final class StrategyManagerEnhancedTest extends TestCase
         // Try to remove RegexMaskingStrategy when none exist
         $removedCount = $manager->removeStrategiesByClass(RegexMaskingStrategy::class);
 
-        $this->assertEquals(0, $removedCount);
+        $this->assertSame(0, $removedCount);
         $this->assertCount(1, $manager->getAllStrategies());
     }
 
@@ -66,7 +66,7 @@ final class StrategyManagerEnhancedTest extends TestCase
 
         $removedCount = $manager->removeStrategiesByClass(RegexMaskingStrategy::class);
 
-        $this->assertEquals(0, $removedCount);
+        $this->assertSame(0, $removedCount);
         $this->assertCount(0, $manager->getAllStrategies());
     }
 
@@ -113,7 +113,7 @@ final class StrategyManagerEnhancedTest extends TestCase
 
         $stats = $manager->getStatistics();
 
-        $this->assertEquals(12, $stats['total_strategies']);
+        $this->assertSame(12, $stats['total_strategies']);
         $this->assertArrayHasKey('priority_distribution', $stats);
         $this->assertArrayHasKey('strategy_types', $stats);
 

@@ -7,6 +7,7 @@ namespace Tests;
 use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
@@ -134,12 +135,11 @@ class PatternValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateAllPassesForValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $patterns = [
             TestConstants::PATTERN_SSN_FORMAT => 'SSN',
             '/[a-z]+@[a-z]+\.[a-z]+/' => 'Email',
@@ -378,12 +378,11 @@ class PatternValidatorTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateAllPatternsPassesForValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $validator = new PatternValidator();
         $patterns = [
             TestConstants::PATTERN_SSN_FORMAT => 'SSN',

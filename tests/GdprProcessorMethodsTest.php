@@ -17,11 +17,11 @@ use PHPUnit\Framework\TestCase;
  *
  * @api
  */
-#[CoversClass(className: GdprProcessor::class)]
-#[CoversClass(className: ContextProcessor::class)]
-#[CoversMethod(className: GdprProcessor::class, methodName: '__invoke')]
-#[CoversMethod(className: ContextProcessor::class, methodName: 'maskValue')]
-#[CoversMethod(className: ContextProcessor::class, methodName: 'logAudit')]
+#[CoversClass(GdprProcessor::class)]
+#[CoversClass(ContextProcessor::class)]
+#[CoversMethod(GdprProcessor::class, '__invoke')]
+#[CoversMethod(ContextProcessor::class, 'maskValue')]
+#[CoversMethod(ContextProcessor::class, 'logAudit')]
 class GdprProcessorMethodsTest extends TestCase
 {
     use TestHelpers;
