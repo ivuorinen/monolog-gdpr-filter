@@ -281,6 +281,16 @@ final class FieldRuleRegressionTest extends TestCase
                 TestConstants::FIELD_USER_EMAIL => static fn(): string => '[E]',
             ], ['integer' => '0'])
         );
+        $this->assertSame(
+            '{"user":{"id":1}}',
+            $this->logged(
+                ['user' => [TestConstants::CONTEXT_EMAIL => 'x']],
+                [TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace('[E]')],
+                ['user' => static fn(): array => ['id' => 1]],
+                ['integer' => '0']
+            ),
+            'the rule for a part comes first'
+        );
     }
 
     /**

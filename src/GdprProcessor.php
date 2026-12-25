@@ -11,6 +11,7 @@ use Closure;
 use Throwable;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
+use ReflectionReference;
 
 /**
  * GdprProcessor is a Monolog processor that masks sensitive information in log messages
@@ -25,7 +26,8 @@ class GdprProcessor implements ProcessorInterface
     private readonly MaskingOrchestrator $orchestrator;
 
     /**
-     * Context that is being logged after this processor has masked it. See logMasked().
+     * The fixed items of a context that is being logged after this processor has masked it. See
+     * logMasked().
      *
      * @var array<array-key, mixed>
      */
@@ -49,7 +51,7 @@ class GdprProcessor implements ProcessorInterface
         array $fieldPaths = [],
         array $customCallbacks = [],
         $auditLogger = null,
-        int $maxDepth = 100,
+        private readonly int $maxDepth = 100,
         array $dataTypeMasks = [],
         private readonly array $conditionalRules = []
     ) {
@@ -197,8 +199,8 @@ class GdprProcessor implements ProcessorInterface
      *
      * The channel often runs the same processor. A callback would then get its own result, and one
      * that hashes would give the same user two pseudonyms. Values that change on the way to the
-     * channel, or that are added there, are masked as usual. So are values with an object, because
-     * nobody can see whether its content is still the same. GdprLogMiddleware logs this way.
+     * channel, or that are added there, are masked as usual. So are values with an object or a
+     * reference, because their content can change without a trace. GdprLogMiddleware logs this way.
      *
      * @param array<array-key, mixed> $context
      * @param callable(array<array-key, mixed>): void $log Writes the entry with the given context
@@ -206,7 +208,11 @@ class GdprProcessor implements ProcessorInterface
     public function logMasked(array $context, callable $log): void
     {
         $previous = $this->maskedContext;
-        $this->maskedContext = $context;
+        $this->maskedContext = array_filter(
+            $context,
+            fn(int|string $key): bool => self::isFixed($context, $key, $this->maxDepth),
+            ARRAY_FILTER_USE_KEY
+        );
 
         try {
             $log($context);
@@ -223,20 +229,37 @@ class GdprProcessor implements ProcessorInterface
      */
     private function alreadyMasked(array $context): array
     {
-        return $this->maskedContext === [] ? [] : array_filter(
-            $context,
-            fn(mixed $value, int|string $key): bool =>
-                array_key_exists($key, $this->maskedContext)
-                && $this->maskedContext[$key] === $value
-                && !self::holdsObject($value),
+        return array_filter(
+            $this->maskedContext,
+            static fn(mixed $value, int|string $key): bool =>
+                array_key_exists($key, $context) && $context[$key] === $value,
             ARRAY_FILTER_USE_BOTH
         );
     }
 
-    private static function holdsObject(mixed $value): bool
+    /**
+     * Check that an item cannot change from outside: it holds no object and no reference.
+     *
+     * An array below the depth limit is no result of this processor. It is not searched, because
+     * thousands of levels would crash PHP.
+     *
+     * @param array<array-key, mixed> $items
+     */
+    private static function isFixed(array $items, int|string $key, int $levels): bool
     {
-        return is_object($value)
-            || is_array($value) && array_any($value, self::holdsObject(...));
+        $value = $items[$key];
+
+        if (
+            is_object($value)
+            || ReflectionReference::fromArrayElement($items, $key) instanceof ReflectionReference
+        ) {
+            return false;
+        }
+
+        return !is_array($value) || $levels > 0 && array_all(
+            array_keys($value),
+            static fn(int|string $inner): bool => self::isFixed($value, $inner, $levels - 1)
+        );
     }
 
     /**

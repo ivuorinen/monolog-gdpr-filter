@@ -55,7 +55,7 @@ class RecursiveProcessor
     ): array {
         $handled = [];
         foreach ($handledPlaces as $keys) {
-            $handled = self::addPlace($handled, $keys);
+            self::addPlace($handled, $keys);
         }
 
         return $this->maskItems($context, 0, $root, $handled);
@@ -64,20 +64,26 @@ class RecursiveProcessor
     /**
      * Add a handled field to the tree. When a parent is handled as a whole, it is included already.
      *
+     * The tree is changed in place. A copy per field would take quadratic time.
+     *
      * @param array<array-key, mixed> $handled
      * @param non-empty-list<string> $keys
-     * @return array<array-key, mixed>
      */
-    private static function addPlace(array $handled, array $keys): array
+    private static function addPlace(array &$handled, array $keys): void
     {
         $key = array_shift($keys);
-        $inner = $handled[$key] ?? [];
 
-        if (is_array($inner)) {
-            $handled[$key] = $keys === [] ? true : self::addPlace($inner, $keys);
+        if ($keys === []) {
+            $handled[$key] = true;
+
+            return;
         }
 
-        return $handled;
+        $handled[$key] ??= [];
+
+        if (is_array($handled[$key])) {
+            self::addPlace($handled[$key], $keys);
+        }
     }
 
     /**

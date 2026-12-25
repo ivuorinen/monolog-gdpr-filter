@@ -443,6 +443,25 @@ final class MaskingPipelineRegressionTest extends TestCase
     }
 
     /**
+     * Only the same value under the same key was masked before.
+     */
+    public function testAValueThatIsOnlySimilarIsMaskedAsUsual(): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+        $context = [];
+
+        $processor->logMasked(
+            ['removed' => null, 'changed' => true],
+            function () use ($processor, &$context): void {
+                $entry = ['changed' => TestConstants::EMAIL_TEST];
+                $context = $processor($this->createLogRecord('x', $entry))->context;
+            }
+        );
+
+        $this->assertSame(['changed' => Mask::MASK_EMAIL], $context);
+    }
+
+    /**
      * The object stays the same instance when somebody writes to it on the way to the channel.
      */
     public function testAnObjectThatChangesAfterItWasMaskedIsMaskedAgain(): void
@@ -459,5 +478,111 @@ final class MaskingPipelineRegressionTest extends TestCase
 
         $email = [TestConstants::CONTEXT_EMAIL => Mask::MASK_EMAIL];
         $this->assertSame(['user' => $email, 'list' => [$email]], $context);
+    }
+
+    /**
+     * A copy of an array shares its references, so the change reaches the copy too.
+     */
+    public function testAReferenceThatChangesAfterItWasMaskedIsMaskedAgain(): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+        $value = Mask::MASK_EMAIL;
+        $masked = ['top' => &$value, 'list' => [[&$value]]];
+        $context = [];
+
+        $processor->logMasked(
+            $masked,
+            function (array $entry) use ($processor, &$value, &$context): void {
+                $value = TestConstants::EMAIL_TEST;
+                $context = $processor($this->createLogRecord('x', $entry))->context;
+            }
+        );
+
+        $this->assertSame(
+            ['top' => Mask::MASK_EMAIL, 'list' => [[Mask::MASK_EMAIL]]],
+            $context
+        );
+    }
+
+    /**
+     * The search for objects had no limit. PHP crashed on an array that contains itself, and on one
+     * with 10,000 levels.
+     */
+    public function testLogMaskedTakesAnArrayOfAnyDepth(): void
+    {
+        $cyclic = ['id' => 1];
+        $cyclic['self'] = &$cyclic;
+        $deep = [TestConstants::EMAIL_TEST];
+        for ($level = 0; $level < 20000; $level++) {
+            $deep = [$deep];
+        }
+
+        $processor = new GdprProcessor(DefaultPatterns::get(), [], [], null, 3);
+        $context = [];
+
+        $processor->logMasked(
+            ['cyclic' => $cyclic, 'deep' => $deep],
+            function (array $entry) use ($processor, &$context): void {
+                $context = $processor($this->createLogRecord('x', $entry))->context;
+            }
+        );
+
+        $cut = [Mask::MASK_REDACTED];
+        $this->assertSame(
+            ['cyclic' => ['id' => 1, 'self' => ['id' => 1, 'self' => $cut]], 'deep' => [[$cut]]],
+            $context
+        );
+    }
+
+    /**
+     * An array as deep as the limit allows is a result of the processor, so it is not masked again.
+     */
+    public function testAnArrayAtTheDepthLimitIsNotMaskedAgain(): void
+    {
+        $calls = 0;
+        $processor = new GdprProcessor(
+            [],
+            [],
+            ['a.b' => function (mixed $value) use (&$calls): string {
+                $calls++;
+
+                return 'h(' . json_encode($value) . ')';
+            }],
+            null,
+            2
+        );
+        $masked = $processor->getOrchestrator()->processContext(['a' => ['b' => 1, 'c' => [[2]]]]);
+        $context = [];
+
+        $processor->logMasked($masked, function (array $entry) use ($processor, &$context): void {
+            $context = $processor($this->createLogRecord('x', $entry))->context;
+        });
+
+        $this->assertSame(['a' => ['b' => 'h(1)', 'c' => [Mask::MASK_REDACTED]]], $masked);
+        $this->assertSame($masked, $context);
+        $this->assertSame(1, $calls);
+    }
+
+    /**
+     * Each handled field copied the list of all others: 20,000 fields took 1.5 seconds.
+     */
+    public function testTheCostOfAHandledFieldDoesNotDependOnTheNumberOfOthers(): void
+    {
+        $fields = array_fill(0, 20000, 7);
+        $places = [];
+        foreach (array_keys($fields) as $key) {
+            $places[] = [(string) $key];
+            $places[] = ['user', (string) $key];
+        }
+
+        $processor = $this->createProcessor([], [], [], null, 100, ['integer' => '0'])
+            ->getOrchestrator()
+            ->getRecursiveProcessor();
+        $context = $fields + ['user' => $fields];
+
+        $start = microtime(true);
+        $masked = $processor->processContext($context + ['other' => 7], $places);
+        $this->assertLessThan(0.5, microtime(true) - $start);
+        $this->assertSame($context + ['other' => 0], $masked);
     }
 }
