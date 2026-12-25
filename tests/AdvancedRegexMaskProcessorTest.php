@@ -56,7 +56,10 @@ class AdvancedRegexMaskProcessorTest extends TestCase
         $record = $this->logEntry()->with(message: "Email: user@example.com");
 
         $result = ($this->processor)($record)->toArray();
-        $this->assertSame("Email: " . MaskConstants::MASK_EMAIL, $result[TestConstants::FIELD_MESSAGE]);
+        $this->assertSame(
+            "Email: " . MaskConstants::MASK_EMAIL,
+            $result[TestConstants::FIELD_MESSAGE]
+        );
     }
 
     public function testContextFieldPathReplacements(): void
@@ -77,7 +80,10 @@ class AdvancedRegexMaskProcessorTest extends TestCase
         $this->assertSame("[GDPR]", $result["context"]["user"]["ssn"]);
         $this->assertSame("[CC]", $result["context"]["payment"]["card"]);
         // empty replacement uses regex-masked value
-        $this->assertSame(MaskConstants::MASK_EMAIL, $result["context"]["contact"][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            MaskConstants::MASK_EMAIL,
+            $result["context"]["contact"][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame("[SESSION]", $result["context"]["metadata"]["session"]);
     }
 }

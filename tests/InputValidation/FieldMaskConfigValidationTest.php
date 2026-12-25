@@ -89,12 +89,15 @@ class FieldMaskConfigValidationTest extends TestCase
     #[Test]
     public function regexMaskAcceptsValidPattern(): void
     {
-        $config = FieldMaskConfig::regexMask(TestConstants::PATTERN_DIGITS, Mask::MASK_NUMBER);
+        $config = FieldMaskConfig::regexMask(TestConstants::PATTERN_DIGITS, Mask::MASK_MASKED);
 
         $this->assertSame(FieldMaskConfig::MASK_REGEX, $config->type);
-        $this->assertSame(TestConstants::PATTERN_DIGITS . '::' . Mask::MASK_NUMBER, $config->replacement);
+        $this->assertSame(
+            TestConstants::PATTERN_DIGITS . '::' . Mask::MASK_MASKED,
+            $config->replacement
+        );
         $this->assertSame(TestConstants::PATTERN_DIGITS, $config->getRegexPattern());
-        $this->assertSame(Mask::MASK_NUMBER, $config->getReplacement());
+        $this->assertSame(Mask::MASK_MASKED, $config->getReplacement());
     }
 
     #[Test]
@@ -108,123 +111,13 @@ class FieldMaskConfigValidationTest extends TestCase
     #[Test]
     public function regexMaskAcceptsComplexRegexPatterns(): void
     {
-        $complexPattern = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
-        $config = FieldMaskConfig::regexMask($complexPattern, Mask::MASK_IP);
+        $complexPattern = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}'
+            . '(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
+        $config = FieldMaskConfig::regexMask($complexPattern, Mask::MASK_MASKED);
 
         $this->assertSame(FieldMaskConfig::MASK_REGEX, $config->type);
         $this->assertSame($complexPattern, $config->getRegexPattern());
-        $this->assertSame(Mask::MASK_IP, $config->getReplacement());
-    }
-
-    #[Test]
-    public function fromArrayThrowsExceptionForInvalidType(): void
-    {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains("Must be one of: mask_regex, remove, replace");
-
-        FieldMaskConfig::fromArray(['type' => 'invalid_type']);
-    }
-
-    #[Test]
-    public function fromArrayThrowsExceptionForEmptyReplacementWithReplaceType(): void
-    {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains(TestConstants::ERROR_REPLACE_TYPE_EMPTY);
-
-        FieldMaskConfig::fromArray([
-            'type' => FieldMaskConfig::REPLACE,
-            'replacement' => ''
-        ]);
-    }
-
-    #[Test]
-    public function fromArrayThrowsExceptionForNullReplacementWithReplaceType(): void
-    {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains(TestConstants::ERROR_REPLACE_TYPE_EMPTY);
-
-        FieldMaskConfig::fromArray([
-            'type' => FieldMaskConfig::REPLACE,
-            'replacement' => null
-        ]);
-    }
-
-    #[Test]
-    public function fromArrayThrowsExceptionForWhitespaceOnlyReplacementWithReplaceType(): void
-    {
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains(TestConstants::ERROR_REPLACE_TYPE_EMPTY);
-
-        FieldMaskConfig::fromArray([
-            'type' => FieldMaskConfig::REPLACE,
-            'replacement' => '   '
-        ]);
-    }
-
-    #[Test]
-    public function fromArrayAcceptsValidRemoveType(): void
-    {
-        $config = FieldMaskConfig::fromArray(['type' => FieldMaskConfig::REMOVE]);
-
-        $this->assertSame(FieldMaskConfig::REMOVE, $config->type);
-        $this->assertNull($config->replacement);
-        $this->assertTrue($config->shouldRemove());
-    }
-
-    #[Test]
-    public function fromArrayAcceptsValidReplaceType(): void
-    {
-        $config = FieldMaskConfig::fromArray([
-            'type' => FieldMaskConfig::REPLACE,
-            'replacement' => Mask::MASK_BRACKETS
-        ]);
-
-        $this->assertSame(FieldMaskConfig::REPLACE, $config->type);
-        $this->assertSame(Mask::MASK_BRACKETS, $config->replacement);
-        $this->assertSame(Mask::MASK_BRACKETS, $config->getReplacement());
-    }
-
-    #[Test]
-    public function fromArrayAcceptsValidMaskRegexType(): void
-    {
-        $config = FieldMaskConfig::fromArray([
-            'type' => FieldMaskConfig::MASK_REGEX,
-            'replacement' => TestConstants::PATTERN_DIGITS . '::' . Mask::MASK_NUMBER
-        ]);
-
-        $this->assertSame(FieldMaskConfig::MASK_REGEX, $config->type);
-        $this->assertTrue($config->hasRegexPattern());
-        $this->assertSame(TestConstants::PATTERN_DIGITS, $config->getRegexPattern());
-        $this->assertSame(Mask::MASK_NUMBER, $config->getReplacement());
-    }
-
-    #[Test]
-    public function fromArrayUsesDefaultValuesWhenMissing(): void
-    {
-        $config = FieldMaskConfig::fromArray([]);
-
-        $this->assertSame(FieldMaskConfig::REPLACE, $config->type);
-        $this->assertNull($config->replacement);
-    }
-
-    #[Test]
-    public function fromArrayHandlesMissingReplacementForNonReplaceTypes(): void
-    {
-        $config = FieldMaskConfig::fromArray(['type' => FieldMaskConfig::REMOVE]);
-
-        $this->assertSame(FieldMaskConfig::REMOVE, $config->type);
-        $this->assertNull($config->replacement);
-    }
-
-    #[Test]
-    public function toArrayAndFromArrayRoundTripWorksCorrectly(): void
-    {
-        $original = FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS);
-        $array = $original->toArray();
-        $restored = FieldMaskConfig::fromArray($array);
-
-        $this->assertSame($original->type, $restored->type);
-        $this->assertSame($original->replacement, $restored->replacement);
+        $this->assertSame(Mask::MASK_MASKED, $config->getReplacement());
     }
 
     #[Test]

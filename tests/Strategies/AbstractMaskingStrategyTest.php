@@ -25,8 +25,10 @@ final class AbstractMaskingStrategyTest extends TestCase
     protected function setUp(): void
     {
         // Create an anonymous class extending AbstractMaskingStrategy for testing
-        $this->strategy = new class (priority: 75, configuration: ['test' => 'value']) extends AbstractMaskingStrategy
-        {
+        $this->strategy = new class (
+            priority: 75,
+            configuration: ['test' => 'value']
+        ) extends AbstractMaskingStrategy {
             #[\Override]
             public function mask(mixed $value, string $path, LogRecord $logRecord): mixed
             {
@@ -217,7 +219,9 @@ final class AbstractMaskingStrategyTest extends TestCase
     #[Test]
     public function pathMatchesSupportsWildcardAtStart(): void
     {
-        $this->assertTrue($this->strategy->testPathMatches(TestConstants::FIELD_USER_EMAIL, '*.email'));
+        $this->assertTrue(
+            $this->strategy->testPathMatches(TestConstants::FIELD_USER_EMAIL, '*.email')
+        );
         $this->assertTrue($this->strategy->testPathMatches('admin.email', '*.email'));
     }
 
@@ -230,7 +234,9 @@ final class AbstractMaskingStrategyTest extends TestCase
     #[Test]
     public function pathMatchesSupportsMultipleWildcards(): void
     {
-        $this->assertTrue($this->strategy->testPathMatches('user.profile.contact.email', '*.*.*.email'));
+        $this->assertTrue(
+            $this->strategy->testPathMatches('user.profile.contact.email', '*.*.*.email')
+        );
     }
 
     #[Test]
@@ -276,7 +282,9 @@ final class AbstractMaskingStrategyTest extends TestCase
             'test-channel'
         );
 
-        $this->assertFalse($this->strategy->testRecordMatches($logRecord, ['channel' => 'other-channel']));
+        $this->assertFalse(
+            $this->strategy->testRecordMatches($logRecord, ['channel' => 'other-channel'])
+        );
     }
 
     #[Test]
@@ -289,7 +297,9 @@ final class AbstractMaskingStrategyTest extends TestCase
             'test-channel'
         );
 
-        $this->assertFalse($this->strategy->testRecordMatches($logRecord, [TestConstants::CONTEXT_USER_ID => 123]));
+        $this->assertFalse(
+            $this->strategy->testRecordMatches($logRecord, [TestConstants::CONTEXT_USER_ID => 123])
+        );
     }
 
     #[Test]
@@ -385,7 +395,10 @@ final class AbstractMaskingStrategyTest extends TestCase
     public function preserveValueTypeConvertsBackToObject(): void
     {
         $original = (object) ['original' => 'value'];
-        $result = $this->strategy->testPreserveValueType($original, '{"' . TestConstants::DATA_MASKED . '":"data"}');
+        $result = $this->strategy->testPreserveValueType(
+            $original,
+            '{"' . TestConstants::DATA_MASKED . '":"data"}'
+        );
 
         $this->assertIsObject($result);
         $this->assertEquals((object) [TestConstants::DATA_MASKED => 'data'], $result);

@@ -24,7 +24,13 @@ services:
             $maxDepth: 100
             $dataTypeMasks: []
             $conditionalRules: []
+        tags:
+            - { name: monolog.processor }
 ```
+
+The tag connects the processor to Monolog. Without it nothing is masked. The tag above covers all
+channels. To limit it, add `channel: app` or `handler: main` to the tag, and repeat the tag for each
+channel or handler that receives personal data.
 
 ## Parameters Configuration
 
@@ -46,7 +52,7 @@ parameters:
 
 ## Monolog Handler Configuration
 
-Configure Monolog to use the GDPR processor in `config/packages/monolog.yaml`:
+The handlers in `config/packages/monolog.yaml` need no option for the processor:
 
 ```yaml
 monolog:
@@ -57,7 +63,6 @@ monolog:
             level: debug
             channels: ["!event"]
             formatter: monolog.formatter.json
-            processor: ['@App\Logging\GdprProcessor']
 
         # For production with file rotation
         production:
@@ -65,7 +70,6 @@ monolog:
             path: "%kernel.logs_dir%/%kernel.environment%.log"
             level: info
             max_files: 14
-            processor: ['@App\Logging\GdprProcessor']
 ```
 
 ## Environment-Specific Configuration
@@ -101,7 +105,6 @@ monolog:
             path: "%kernel.logs_dir%/%kernel.environment%.log"
             level: info
             max_files: 14
-            processor: ['@App\Logging\GdprProcessor']
 ```
 
 ## Advanced Configuration with Audit Logging

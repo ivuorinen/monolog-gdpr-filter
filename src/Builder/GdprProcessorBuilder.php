@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Builder;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\CallbackConfigurationTrait;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\FieldPathConfigurationTrait;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\PatternConfigurationTrait;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\PluginConfigurationTrait;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 
 /**
@@ -32,8 +32,6 @@ final class GdprProcessorBuilder
     private $auditLogger = null;
 
     private int $maxDepth = 100;
-
-    private ?ArrayAccessorFactory $arrayAccessorFactory = null;
 
     /**
      * Create a new builder instance.
@@ -64,22 +62,32 @@ final class GdprProcessorBuilder
     }
 
     /**
-     * Set the array accessor factory.
-     */
-    public function withArrayAccessorFactory(ArrayAccessorFactory $factory): self
-    {
-        $this->arrayAccessorFactory = $factory;
-        return $this;
-    }
-
-    /**
      * Build the GdprProcessor with all configured options.
      *
-     * @throws \InvalidArgumentException When configuration is invalid
+     * Uses the patterns and field paths of plugins, but cannot run their hooks. A plugin that
+     * masks in a hook needs buildWithPlugins(); a deprecation notice names such plugins.
+     *
+     * @throws InvalidConfigurationException When any parameter is invalid
      */
     public function build(): GdprProcessor
     {
-        // Apply plugin configurations
+        $ignored = $this->pluginsWithHooks();
+
+        if ($ignored !== []) {
+            trigger_error(
+                sprintf(
+                    'build() does not run the hooks of these plugins: %s. Use buildWithPlugins().',
+                    implode(', ', $ignored)
+                ),
+                E_USER_DEPRECATED
+            );
+        }
+
+        return $this->createProcessor();
+    }
+
+    private function createProcessor(): GdprProcessor
+    {
         $this->applyPluginConfigurations();
 
         return new GdprProcessor(
@@ -89,8 +97,7 @@ final class GdprProcessorBuilder
             $this->auditLogger,
             $this->maxDepth,
             $this->dataTypeMasks,
-            $this->conditionalRules,
-            $this->arrayAccessorFactory
+            $this->conditionalRules
         );
     }
 
@@ -100,11 +107,11 @@ final class GdprProcessorBuilder
      * Returns a PluginAwareProcessor if plugins are registered,
      * otherwise returns a standard GdprProcessor.
      *
-     * @throws \InvalidArgumentException When configuration is invalid
+     * @throws InvalidConfigurationException When any parameter is invalid
      */
     public function buildWithPlugins(): GdprProcessor|PluginAwareProcessor
     {
-        $processor = $this->build();
+        $processor = $this->createProcessor();
 
         if ($this->plugins === []) {
             return $processor;

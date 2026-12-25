@@ -14,10 +14,8 @@ use Monolog\LogRecord;
 use Monolog\Level;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
@@ -33,16 +31,13 @@ use Tests\TestConstants;
  *
  * Critical Bug Fixes Validated:
  * 1. Type System Bug - Data type masking accepts all PHP types
- * 2. Memory Leak Fix - RateLimiter has cleanup mechanisms
- * 3. ReDoS Protection - Enhanced regex validation
- * 4. Error Sanitization - Sensitive info removed from error messages
- * 5. Laravel Integration - Fixed undefined variables and imports
+ * 2. ReDoS Protection - Enhanced regex validation
+ * 3. Error Sanitization - Sensitive info removed from error messages
+ * 4. Laravel Integration - Fixed undefined variables and imports
  *
  * @psalm-api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated validation methods
  */
 #[CoversClass(GdprProcessor::class)]
-#[CoversClass(RateLimiter::class)]
 #[CoversClass(RateLimitedAuditLogger::class)]
 class ComprehensiveValidationTest extends TestCase
 {
@@ -57,9 +52,6 @@ class ComprehensiveValidationTest extends TestCase
     {
         parent::setUp();
 
-        // Clear any static state before each test
-        PatternValidator::clearCache();
-        RateLimiter::clearAll();
         $this->auditLog = [];
 
         // Create audit logger that captures all events
@@ -136,66 +128,6 @@ class ComprehensiveValidationTest extends TestCase
     }
 
     /**
-     * COMPREHENSIVE VALIDATION: Memory management prevents unbounded growth
-     *
-     * This validates the fix for memory leaks in RateLimiter where static
-     * arrays would accumulate indefinitely without cleanup.
-     */
-    #[Test]
-    public function memoryManagementPreventsUnboundedGrowth(): void
-    {
-        // Set very aggressive cleanup for testing
-        RateLimiter::setCleanupInterval(60);
-
-        $rateLimiter = new RateLimiter(5, 2); // 5 requests per 2 seconds
-
-        // Phase 1: Fill up the rate limiter with many different keys
-        $initialMemory = memory_get_usage(true);
-
-        for ($i = 0; $i < 100; $i++) {
-            $rateLimiter->isAllowed('memory_test_key_' . $i);
-        }
-
-        $initialStats = RateLimiter::getMemoryStats();
-
-        // Phase 2: Wait for cleanup window and trigger cleanup
-        sleep(3); // Wait longer than window (2 seconds)
-
-        // Trigger cleanup with a new request
-        $rateLimiter->isAllowed('cleanup_trigger');
-
-        $afterCleanupMemory = memory_get_usage(true);
-        $cleanupStats = RateLimiter::getMemoryStats();
-
-        // Validations
-        $this->assertGreaterThan(
-            0,
-            $initialStats['total_keys'],
-            'Should have accumulated keys initially'
-        );
-        $this->assertGreaterThan(
-            0,
-            $cleanupStats['last_cleanup'],
-            'Cleanup should have occurred'
-        );
-
-        // Memory should be bounded
-        $memoryIncrease = $afterCleanupMemory - $initialMemory;
-        $this->assertLessThan(
-            10 * 1024 * 1024,
-            $memoryIncrease,
-            'Memory increase should be bounded'
-        );
-
-        // Keys should be cleaned up to some degree
-        $this->assertLessThan(
-            150,
-            $cleanupStats['total_keys'],
-            'Keys should not accumulate indefinitely'
-        );
-    }
-
-    /**
      * COMPREHENSIVE VALIDATION: Enhanced ReDoS protection catches dangerous patterns
      *
      * This validates improvements to regex pattern validation that better
@@ -204,40 +136,18 @@ class ComprehensiveValidationTest extends TestCase
     #[Test]
     public function enhancedRedosProtectionCatchesDangerousPatterns(): void
     {
-        $definitelyDangerousPatterns = [
-            '(?R)' => 'Recursive pattern',
-            '(?P>name)' => 'Named recursion',
-            '\\x{10000000}' => 'Invalid Unicode',
+        $dangerousPatterns = [
+            TestConstants::PATTERN_RECURSIVE,
+            TestConstants::PATTERN_NAMED_RECURSION,
+            '/\\x{10000000}/',  // Invalid Unicode
+            TestConstants::PATTERN_REDOS_VULNERABLE,
+            '/(.*)*/',          // Nested star quantifiers
+            '/([a-zA-Z]+)*/',   // Character class with nested quantifier
         ];
 
-        $possiblyDangerousPatterns = [
-            '^(a+)+$' => 'Nested quantifiers',
-            '(.*)*' => 'Nested star quantifiers',
-            '([a-zA-Z]+)*' => 'Character class with nested quantifier',
-        ];
+        $accepted = array_filter($dangerousPatterns, new PatternValidator()->validate(...));
 
-        $caughtCount = 0;
-
-        // Test definitely dangerous patterns
-        foreach (array_keys($definitelyDangerousPatterns) as $pattern) {
-            try {
-                PatternValidator::validateAll([sprintf('/%s/', $pattern) => TestConstants::DATA_MASKED]);
-            } catch (Throwable) {
-                $caughtCount++;
-            }
-        }
-
-        // Test possibly dangerous patterns (implementation may vary)
-        foreach (array_keys($possiblyDangerousPatterns) as $pattern) {
-            try {
-                PatternValidator::validateAll([sprintf('/%s/', $pattern) => TestConstants::DATA_MASKED]);
-            } catch (Throwable) {
-                $caughtCount++;
-            }
-        }
-
-        // At least some dangerous patterns should be caught
-        $this->assertGreaterThan(0, $caughtCount, 'ReDoS protection should catch at least some dangerous patterns');
+        $this->assertSame([], $accepted);
     }
 
     /**
@@ -252,9 +162,12 @@ class ComprehensiveValidationTest extends TestCase
         $sensitiveScenarios = [
             'database_credentials' => 'Database error: connection failed host=secret-db.com ' .
                 'user=admin password=secret123',
-            'api_keys' => 'API authentication failed: api_key=sk_live_1234567890abcdef token=bearer_secret_token',
-            'file_paths' => 'Configuration error: cannot read /var/www/secret-app/config/database.php',
-            'connection_strings' => 'Redis connection failed: redis://user:pass@internal-cache:6379',
+            'api_keys' => 'API authentication failed: api_key=sk_live_1234567890abcdef ' .
+                'token=bearer_secret_token',
+            'file_paths' =>
+                'Configuration error: cannot read /var/www/secret-app/config/database.php',
+            'connection_strings' =>
+                'Redis connection failed: redis://user:pass@internal-cache:6379',
             'jwt_secrets' => 'JWT validation failed: secret_key=super_secret_jwt_signing_key_2024',
         ];
 
@@ -279,8 +192,7 @@ class ComprehensiveValidationTest extends TestCase
                          * @return never
                          */
                         function () use ($sensitiveMessage): void {
-                            throw RuleExecutionException::forConditionalRule(
-                                'test_rule',
+                            throw new GdprProcessorException(
                                 $sensitiveMessage
                             );
                         }
@@ -300,7 +212,10 @@ class ComprehensiveValidationTest extends TestCase
             $this->assertInstanceOf(LogRecord::class, $result);
 
             // Find the error log entry
-            $errorLogs = array_filter($this->auditLog, fn(array $log): bool => $log['path'] === 'conditional_error');
+            $errorLogs = array_filter(
+                $this->auditLog,
+                fn(array $log): bool => $log['path'] === 'conditional_error'
+            );
             $this->assertNotEmpty(
                 $errorLogs,
                 'Error should be logged for scenario: ' . $scenario
@@ -334,56 +249,10 @@ class ComprehensiveValidationTest extends TestCase
                 }
             }
 
-            if ($sensitiveTermsFound !== []) {
-                $this->fail(sprintf(
-                    "Scenario '%s': %d sensitive term(s) still present in masked output",
-                    $scenario,
-                    count($sensitiveTermsFound)
-                ));
-            }
+            $this->assertSame([], $sensitiveTermsFound, 'Scenario: ' . $scenario);
 
             // Clear audit log for next scenario
             $this->auditLog = [];
-        }
-
-        $this->assertTrue(true, 'Error sanitization validation completed');
-    }
-
-    /**
-     * COMPREHENSIVE VALIDATION: Rate limiter provides memory statistics
-     *
-     * This validates that rate limiter exposes memory usage statistics
-     * for monitoring and debugging purposes.
-     */
-    #[Test]
-    public function rateLimiterProvidesMemoryStatistics(): void
-    {
-        $rateLimiter = new RateLimiter(10, 60);
-
-        // Add some requests
-        for ($i = 0; $i < 15; $i++) {
-            $rateLimiter->isAllowed('stats_test_key_' . $i);
-        }
-
-        $stats = RateLimiter::getMemoryStats();
-
-        // Validate required statistics are present
-        $this->assertArrayHasKey('total_keys', $stats);
-        $this->assertArrayHasKey('total_timestamps', $stats);
-        $this->assertArrayHasKey('estimated_memory_bytes', $stats);
-        $this->assertArrayHasKey('last_cleanup', $stats);
-        $this->assertArrayHasKey('cleanup_interval', $stats);
-
-        // Validate reasonable values
-        $this->assertGreaterThan(0, $stats['total_keys']);
-        $this->assertGreaterThan(0, $stats['total_timestamps']);
-        $this->assertGreaterThan(0, $stats['estimated_memory_bytes']);
-        $this->assertIsInt($stats['last_cleanup']);
-        $this->assertGreaterThan(0, $stats['cleanup_interval']);
-
-        $json = json_encode($stats);
-        if ($json === false) {
-            $this->fail('RateLimiter::getMemoryStats() returned false');
         }
     }
 
@@ -446,7 +315,11 @@ class ComprehensiveValidationTest extends TestCase
             } catch (GdprProcessorException $e) {
                 // Extreme values may raise a controlled library exception; anything else
                 // is unexpected and propagates so the test fails.
-                $this->assertNotSame('', $e->getMessage(), 'Controlled failure must explain itself');
+                $this->assertNotSame(
+                    '',
+                    $e->getMessage(),
+                    'Controlled failure must explain itself'
+                );
             }
         }
     }
@@ -495,7 +368,8 @@ class ComprehensiveValidationTest extends TestCase
                 'string' => MaskConstants::MASK_STRING,
             ],
             conditionalRules: [
-                'high_level_only' => fn(LogRecord $record): bool => $record->level->value >= Level::Warning->value,
+                'high_level_only' => fn(LogRecord $record): bool =>
+                    $record->level->value >= Level::Warning->value,
             ]
         );
 
@@ -504,7 +378,8 @@ class ComprehensiveValidationTest extends TestCase
             datetime: new DateTimeImmutable(),
             channel: TestConstants::CHANNEL_APPLICATION,
             level: Level::Error,
-            message: 'Payment failed for user john.doe@example.com with card 4532-1234-5678-9012 and SSN 123-45-6789',
+            message: 'Payment failed for user john.doe@example.com '
+                . 'with card 4532-1234-5678-9012 and SSN 123-45-6789',
             context: [
                 'user' => [
                     'id' => 12345,
@@ -583,15 +458,5 @@ class ComprehensiveValidationTest extends TestCase
         }
 
         return ['level' => $this->createDeepArray($depth - 1)];
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clean up any static state
-        PatternValidator::clearCache();
-        RateLimiter::clearAll();
-
-        parent::tearDown();
     }
 }

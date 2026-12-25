@@ -61,7 +61,6 @@ echo "Expected: 5 regular logs + rate limit warnings\n\n";
 echo "=== Example 2: Rate Limiting Profiles ===\n";
 
 $auditLogs2 = [];
-/** @psalm-suppress DeprecatedMethod - Example demonstrates deprecated factory method */
 $baseLogger2 = GdprProcessor::createArrayAuditLogger($auditLogs2, false);
 
 // Available profiles: 'strict', 'default', 'relaxed', 'testing'
@@ -81,7 +80,6 @@ echo "=== Example 3: GdprProcessor Helper Methods ===\n";
 
 $auditLogs3 = [];
 // Create rate-limited logger using GdprProcessor helper
-/** @psalm-suppress DeprecatedMethod - Example demonstrates deprecated factory methods */
 $rateLimitedAuditLogger = GdprProcessor::createRateLimitedAuditLogger(
     GdprProcessor::createArrayAuditLogger($auditLogs3, false),
     'default'
@@ -150,8 +148,10 @@ $rateLimitedLogger5('preg_replace_error', 'input', 'PCRE error occurred');
 // Try to exceed limits for each type
 echo "\nTesting rate limiting per operation type:\n";
 $rateLimitedLogger5('json_encode_error', 'data', 'JSON encoding failed');    // json_operations
-$rateLimitedLogger5('json_decode_error', 'data', 'JSON decoding failed');    // json_operations (should be limited)
-$rateLimitedLogger5('conditional_error', 'rule', 'Rule evaluation failed');  // conditional_operations
+// json_operations (should be limited)
+$rateLimitedLogger5('json_decode_error', 'data', 'JSON decoding failed');
+// conditional_operations
+$rateLimitedLogger5('conditional_error', 'rule', 'Rule evaluation failed');
 $rateLimitedLogger5('regex_validation', 'pattern', 'Pattern is invalid');    // regex_operations
 
 echo "\nOperation type stats:\n";

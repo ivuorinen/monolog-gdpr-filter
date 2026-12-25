@@ -4,33 +4,70 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
+use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+
 /**
  * Handles recursive processing operations for GDPR masking.
  *
  * This class extracts recursive data processing logic from GdprProcessor
  * to reduce the main class's method count and improve separation of concerns.
  *
+ * It is the only traversal of log data. Field rules used to switch to a second one, which had no
+ * depth limit and ignored the array mask.
+ *
  * @internal This class is for internal use within the GDPR processor
  */
 class RecursiveProcessor
 {
+    private readonly ObjectMasker $objectMasker;
+
     /**
      * @param \Closure(string):string $regexProcessor Function to process strings with regex
      * @param DataTypeMasker $dataTypeMasker Data type masker instance
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
      * @param int $maxDepth Maximum recursion depth for nested structures
+     * @param bool $typeMaskFirst Apply a string mask before the patterns in a context. This is
+     *                            the order when field rules exist; see maskString()
      */
     public function __construct(
         private readonly \Closure $regexProcessor,
         private readonly DataTypeMasker $dataTypeMasker,
         private $auditLogger,
-        private readonly int $maxDepth
+        private readonly int $maxDepth,
+        private readonly bool $typeMaskFirst = false
     ) {
+        $this->objectMasker = new ObjectMasker();
     }
 
     /**
-     * Recursively mask all string values in an array using regex patterns with depth limiting
-     * and memory-efficient processing for large nested structures.
+     * Mask a whole context, leaving out the fields that a rule or callback already handled.
+     *
+     * @param array<mixed> $context
+     * @param list<string> $handledPaths Dot-notation paths that must keep their current value
+     * @param string $root Prefix for the paths in audit entries
+     * @return array<mixed>
+     */
+    public function processContext(
+        array $context,
+        array $handledPaths = [],
+        string $root = ''
+    ): array {
+        $handled = [];
+        foreach ($handledPaths as $path) {
+            $handled[$path] = true;
+
+            // Mark the parents too, so that an array mask does not replace the handled field.
+            for ($end = strrpos($path, '.'); $end !== false; $end = strrpos($path, '.')) {
+                $path = substr($path, 0, $end);
+                $handled[$path] ??= false;
+            }
+        }
+
+        return $this->maskItems($context, 0, $root, $handled);
+    }
+
+    /**
+     * Recursively mask all string values in an array using regex patterns with depth limiting.
      *
      * @param array<mixed>|string $data
      * @param int $currentDepth Current recursion depth
@@ -42,143 +79,137 @@ class RecursiveProcessor
             return ($this->regexProcessor)($data);
         }
 
-        // At this point, we know it's an array due to the string check above
-        return $this->processArrayData($data, $currentDepth);
+        return $this->maskItems($data, $currentDepth, null, []);
     }
 
     /**
-     * Process array data with depth and size checks.
+     * Mask every item of an array.
+     *
+     * Data below the depth limit is replaced, not returned: nobody has looked at it, and Monolog
+     * writes nine levels by default, so a low limit would print it in clear text.
+     *
+     * The result is a new array. An item of $data can be a reference, for example after a loop
+     * with "foreach ($rows as &$row)", and writing to it would change the data of the caller.
      *
      * @param array<mixed> $data
+     * @param string|null $path Null when the position in the record is unknown, as in JSON text
+     * @param array<bool> $handled Path => true for a handled field, false for one of its parents
      * @return array<mixed>
      */
-    public function processArrayData(array $data, int $currentDepth): array
+    private function maskItems(array $data, int $depth, ?string $path, array $handled): array
     {
-        // Prevent excessive recursion depth
-        if ($currentDepth >= $this->maxDepth) {
-            if ($this->auditLogger !== null) {
-                ($this->auditLogger)(
-                    'max_depth_reached',
-                    $currentDepth,
-                    sprintf('Recursion depth limit (%d) reached', $this->maxDepth)
-                );
-            }
-
-            return $data; // Return unmodified data when depth limit is reached
-        }
-
-        // Early return for empty arrays to save processing
         if ($data === []) {
             return $data;
         }
 
-        // Memory-efficient processing: process in chunks for very large arrays
-        $arraySize = count($data);
-        $chunkSize = 1000; // Process in chunks of 1000 items
+        if ($depth >= $this->maxDepth) {
+            $this->audit(
+                'max_depth_reached',
+                $depth,
+                sprintf('Recursion depth limit (%d) reached', $this->maxDepth)
+            );
 
-        return $arraySize > $chunkSize
-            ? $this->processLargeArray($data, $currentDepth, $chunkSize)
-            : $this->processStandardArray($data, $currentDepth);
-    }
-
-    /**
-     * Process a large array in chunks to reduce memory pressure.
-     *
-     * @param array<mixed> $data
-     * @return array<mixed>
-     */
-    public function processLargeArray(array $data, int $currentDepth, int $chunkSize): array
-    {
-        $result = [];
-        $chunks = array_chunk($data, $chunkSize, true);
-        $arraySize = count($data);
-
-        foreach ($chunks as $chunk) {
-            foreach ($chunk as $key => $value) {
-                $result[$key] = $this->processValue($value, $currentDepth);
-            }
-
-            // Optional: Force garbage collection after each chunk for memory management
-            if ($arraySize > 10000) {
-                gc_collect_cycles();
-            }
+            return [Mask::MASK_REDACTED];
         }
 
-        return $result;
-    }
-
-    /**
-     * Process a standard-sized array.
-     *
-     * @param array<mixed> $data
-     * @return array<mixed>
-     */
-    public function processStandardArray(array $data, int $currentDepth): array
-    {
+        $masked = [];
         foreach ($data as $key => $value) {
-            $data[$key] = $this->processValue($value, $currentDepth);
+            $itemPath = match ($path) {
+                null => null,
+                '' => (string) $key,
+                default => $path . '.' . $key,
+            };
+
+            $masked[$key] = $handled[$itemPath ?? ''] ?? false
+                ? $value
+                : $this->maskValue($value, $depth, $itemPath, $handled);
         }
 
-        return $data;
+        return $masked;
     }
 
     /**
-     * Process a single value (string, array, or other type).
+     * Mask one value according to its type.
      *
-     * @param mixed $value
+     * @param array<bool> $handled
+     */
+    private function maskValue(mixed $value, int $depth, ?string $path, array $handled): mixed
+    {
+        return match (true) {
+            is_string($value) => $this->maskString($value, $path),
+            is_array($value) => $this->maskArray($value, $depth, $path, $handled),
+            is_object($value) && !$this->dataTypeMasker->hasMaskFor($value) =>
+                $this->objectMasker->mask(
+                    $value,
+                    fn(string $text): string => $this->maskString($text, $path),
+                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
+                ),
+            default => $this->maskByType($value, $path),
+        };
+    }
+
+    /**
+     * Apply the patterns to a string, or the string mask when no pattern changed it.
      *
-     * @psalm-param mixed $value
+     * A pattern can hide a part of the text and leave the rest. When field rules exist, the string
+     * mask has always replaced the whole text instead, so it goes first in that case.
      */
-    public function processValue(mixed $value, int $currentDepth): mixed
+    private function maskString(string $value, ?string $path): string
     {
-        if (is_string($value)) {
-            return $this->processStringValue($value);
+        if ($this->typeMaskFirst && $path !== null && $this->dataTypeMasker->hasMaskFor($value)) {
+            return (string) $this->maskByType($value, $path);
         }
 
-        if (is_array($value)) {
-            return $this->processArrayValue($value, $currentDepth);
-        }
+        $masked = ($this->regexProcessor)($value);
 
-        // For other non-strings: apply data type masking if configured
-        return $this->dataTypeMasker->applyMasking($value, $this->recursiveMask(...));
+        return $masked === $value ? (string) $this->maskByType($value, $path) : $masked;
     }
 
     /**
-     * Process a string value with regex and data type masking.
-     */
-    public function processStringValue(string $value): string
-    {
-        // For strings: apply regex patterns first, then data type masking if unchanged
-        $regexResult = ($this->regexProcessor)($value);
-
-        return $regexResult !== $value
-            ? $regexResult  // Regex patterns matched and changed the value
-            : $this->dataTypeMasker->applyMasking($value, $this->recursiveMask(...)); // Apply data type masking
-    }
-
-    /**
-     * Process an array value with masking and recursion.
+     * Mask an array as a whole when an array mask is configured, and item by item otherwise.
+     *
+     * The configuration decides which one applies. Comparing the result with the input instead
+     * made the "recursive" mask visit every unchanged level twice, doubling the work per level.
      *
      * @param array<mixed> $value
+     * @param array<bool> $handled
      * @return array<mixed>
      */
-    public function processArrayValue(array $value, int $currentDepth): array
+    private function maskArray(array $value, int $depth, ?string $path, array $handled): array
     {
-        // For arrays: apply data type masking if configured, otherwise recurse
-        $masked = $this->dataTypeMasker->applyMasking($value, $this->recursiveMask(...), $currentDepth);
+        if (isset($handled[$path ?? '']) || !$this->dataTypeMasker->hasMaskFor($value)) {
+            return $this->maskItems($value, $depth + 1, $path, $handled);
+        }
 
-        return $masked !== $value
-            ? $masked  // Data type masking was applied
-            : $this->recursiveMask($value, $currentDepth + 1); // Continue recursion
+        $masked = $this->dataTypeMasker->applyMasking(
+            $value,
+            fn(array|string $data, int $nextDepth = 0): array|string => is_string($data)
+                ? $this->maskString($data, $path)
+                : $this->maskItems($data, $nextDepth, $path, $handled),
+            $depth
+        );
+
+        return (array) $masked;
     }
 
     /**
-     * Set the audit logger callable.
-     *
-     * @param callable(string,mixed,mixed):void|null $auditLogger
+     * Apply the mask for the type of a value and record the change if its position is known.
      */
-    public function setAuditLogger(?callable $auditLogger): void
+    private function maskByType(mixed $value, ?string $path): mixed
     {
-        $this->auditLogger = $auditLogger;
+        $masked = $this->dataTypeMasker->applyMasking($value);
+
+        if ($masked !== $value && $path !== null) {
+            $this->audit($path, $value, $masked);
+        }
+
+        return $masked;
+    }
+
+    private function audit(string $path, mixed $original, mixed $masked): void
+    {
+        if ($this->auditLogger !== null) {
+            ($this->auditLogger)($path, $original, $masked);
+        }
     }
 }

@@ -6,14 +6,10 @@ namespace Tests;
 
 use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\JsonMasker;
+use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
-/**
- * @psalm-suppress DeprecatedMethod - deliberately exercises fixEmptyObjects(), which is
- *                 deprecated but still public API; its behaviour stays under test until
- *                 the method is removed.
- */
 #[CoversClass(JsonMasker::class)]
 final class JsonMaskerEnhancedTest extends TestCase
 {
@@ -97,8 +93,16 @@ final class JsonMaskerEnhancedTest extends TestCase
     public function testProcessCandidateWithAuditLoggerWhenUnchanged(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $recursiveCallback = fn($val) => $val;
@@ -132,67 +136,8 @@ final class JsonMaskerEnhancedTest extends TestCase
         $json = TestConstants::JSON_KEY_VALUE;
         $result = $masker->processCandidate($json);
 
-        // Should return original when encoding fails
-        $this->assertSame($json, $result);
-    }
-
-    public function testFixEmptyObjectsWithNoEmptyObjects(): void
-    {
-        $recursiveCallback = fn($val) => $val;
-        $masker = new JsonMasker($recursiveCallback);
-
-        $encoded = TestConstants::JSON_KEY_VALUE;
-        $original = TestConstants::JSON_KEY_VALUE;
-
-        $result = $masker->fixEmptyObjects($encoded, $original);
-
-        $this->assertSame($encoded, $result);
-    }
-
-    public function testFixEmptyObjectsReplacesEmptyArrays(): void
-    {
-        $recursiveCallback = fn($val) => $val;
-        $masker = new JsonMasker($recursiveCallback);
-
-        $encoded = '{"a":[],"b":[]}';
-        $original = '{"a":{},"b":{}}';
-
-        $result = $masker->fixEmptyObjects($encoded, $original);
-
-        $this->assertSame('{"a":{},"b":{}}', $result);
-    }
-
-    public function testExtractBalancedStructureWithUnbalancedJson(): void
-    {
-        $recursiveCallback = fn($val) => $val;
-        $masker = new JsonMasker($recursiveCallback);
-
-        $message = '{"unclosed":';
-        $result = $masker->extractBalancedStructure($message, 0);
-
-        $this->assertNull($result);
-    }
-
-    public function testExtractBalancedStructureWithEscapedQuotes(): void
-    {
-        $recursiveCallback = fn($val) => $val;
-        $masker = new JsonMasker($recursiveCallback);
-
-        $message = '{"key":"value with \\" quote"}';
-        $result = $masker->extractBalancedStructure($message, 0);
-
-        $this->assertSame('{"key":"value with \\" quote"}', $result);
-    }
-
-    public function testExtractBalancedStructureWithNestedArrays(): void
-    {
-        $recursiveCallback = fn($val) => $val;
-        $masker = new JsonMasker($recursiveCallback);
-
-        $message = '[[1,2,[3,4]]]';
-        $result = $masker->extractBalancedStructure($message, 0);
-
-        $this->assertSame('[[1,2,[3,4]]]', $result);
+        // Masking changed something, so the original must not come back
+        $this->assertSame('"' . MaskConstants::MASK_REDACTED . '"', $result);
     }
 
     public function testProcessMessageWithNoJson(): void

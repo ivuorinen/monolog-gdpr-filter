@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter;
 
 use Error;
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
+use Throwable;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 
 /**
  * Coordinates masking operations across different processors.
@@ -22,11 +23,9 @@ use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
  */
 final class MaskingOrchestrator
 {
-    private readonly DataTypeMasker $dataTypeMasker;
     private readonly JsonMasker $jsonMasker;
     private readonly ContextProcessor $contextProcessor;
     private readonly RecursiveProcessor $recursiveProcessor;
-    private readonly ArrayAccessorFactory $arrayAccessorFactory;
 
     /**
      * @var callable(string,mixed,mixed):void|null
@@ -36,11 +35,12 @@ final class MaskingOrchestrator
     /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback(value): string
+     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
      * @param int $maxDepth Maximum recursion depth for nested structures
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
+     *
+     * The parameters are not validated here. GdprProcessor does that.
      */
     public function __construct(
         private readonly array $patterns,
@@ -48,83 +48,38 @@ final class MaskingOrchestrator
         private readonly array $customCallbacks = [],
         ?callable $auditLogger = null,
         int $maxDepth = 100,
-        array $dataTypeMasks = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
+        array $dataTypeMasks = []
     ) {
+        foreach (array_keys($patterns) as $pattern) {
+            PatternValidator::reportExponentialPattern((string) $pattern);
+        }
+
         $this->auditLogger = $auditLogger;
-        $this->arrayAccessorFactory = $arrayAccessorFactory ?? ArrayAccessorFactory::default();
 
         // Initialize data type masker
-        $this->dataTypeMasker = new DataTypeMasker($dataTypeMasks, $auditLogger);
+        $dataTypeMasker = new DataTypeMasker($dataTypeMasks);
 
         // Initialize recursive processor for data structure processing
         $this->recursiveProcessor = new RecursiveProcessor(
             $this->regExpMessage(...),
-            $this->dataTypeMasker,
-            $auditLogger,
-            $maxDepth
+            $dataTypeMasker,
+            $this->audit(...),
+            $maxDepth,
+            $fieldPaths !== [] || $customCallbacks !== []
         );
 
         // Initialize JSON masker with recursive mask callback
-        /** @psalm-suppress InvalidArgument - recursiveMask is intentionally impure due to audit logging */
         $this->jsonMasker = new JsonMasker(
             $this->recursiveProcessor->recursiveMask(...),
-            $auditLogger
+            $this->audit(...)
         );
 
         // Initialize context processor for field-level operations
         $this->contextProcessor = new ContextProcessor(
             $fieldPaths,
             $customCallbacks,
-            $auditLogger,
+            $this->audit(...),
             $this->regExpMessage(...)
-        );
-    }
-
-    /**
-     * Create an orchestrator with validated parameters.
-     *
-     * @param array<string,string> $patterns Regex pattern => replacement
-     * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
-     * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
-     * @param int $maxDepth Maximum recursion depth for nested structures
-     * @param array<string,string> $dataTypeMasks Type-based masking
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
-     *
-     * @throws \InvalidArgumentException When any parameter is invalid
-     */
-    public static function create(
-        array $patterns,
-        array $fieldPaths = [],
-        array $customCallbacks = [],
-        ?callable $auditLogger = null,
-        int $maxDepth = 100,
-        array $dataTypeMasks = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
-    ): self {
-        // Validate all parameters
-        InputValidator::validateAll(
-            $patterns,
-            $fieldPaths,
-            $customCallbacks,
-            $auditLogger,
-            $maxDepth,
-            $dataTypeMasks,
-            []
-        );
-
-        // Pre-validate and cache patterns for better performance
-        new PatternValidator()->cacheAllPatterns($patterns);
-
-        return new self(
-            $patterns,
-            $fieldPaths,
-            $customCallbacks,
-            $auditLogger,
-            $maxDepth,
-            $dataTypeMasks,
-            $arrayAccessorFactory
         );
     }
 
@@ -149,16 +104,52 @@ final class MaskingOrchestrator
     /**
      * Process context data by masking sensitive information.
      *
+     * Flat keys such as "user.email" are masked separately. The path can also lead to "email"
+     * inside "user", and a rule that found one of the two would leave the other one as it is.
+     *
      * @param array<string,mixed> $context The context data to mask
      * @return array<string,mixed>
      */
     public function processContext(array $context): array
     {
-        $accessor = $this->arrayAccessorFactory->create($context);
+        $flat = array_filter(
+            $context,
+            static fn(int|string $key): bool => str_contains((string) $key, '.'),
+            ARRAY_FILTER_USE_KEY
+        );
+
+        if ($flat === []) {
+            return $this->maskContext($context);
+        }
+
+        $masked = $this->maskContext(array_diff_key($context, $flat)) + $this->maskContext($flat);
+        $result = [];
+
+        foreach (array_keys($context) as $key) {
+            if (array_key_exists($key, $masked)) {
+                $result[$key] = $masked[$key];
+            }
+        }
+
+        return $result + $masked;
+    }
+
+    /**
+     * Mask a context in which a path leads to one place only.
+     *
+     * @param array<string,mixed> $context
+     * @return array<string,mixed>
+     */
+    private function maskContext(array $context): array
+    {
+        $accessor = new DotArrayAccessor($context);
         $processedFields = [];
 
         if ($this->fieldPaths !== []) {
-            $processedFields = array_merge($processedFields, $this->contextProcessor->maskFieldPaths($accessor));
+            $processedFields = array_merge(
+                $processedFields,
+                $this->contextProcessor->maskFieldPaths($accessor)
+            );
         }
 
         if ($this->customCallbacks !== []) {
@@ -168,18 +159,7 @@ final class MaskingOrchestrator
             );
         }
 
-        if ($this->fieldPaths !== [] || $this->customCallbacks !== []) {
-            $context = $accessor->all();
-            // Apply data type masking to the entire context after field/callback processing
-            return $this->dataTypeMasker->applyToContext(
-                $context,
-                $processedFields,
-                '',
-                $this->recursiveProcessor->recursiveMask(...)
-            );
-        }
-
-        return $this->recursiveProcessor->recursiveMask($context, 0);
+        return $this->recursiveProcessor->processContext($accessor->all(), $processedFields);
     }
 
     /**
@@ -219,39 +199,42 @@ final class MaskingOrchestrator
      * Patterns are applied individually rather than as a single batched
      * preg_replace() so that one failing pattern cannot discard the masking done
      * by all the others.
+     *
+     * When PCRE gives up on a subject, for example at the backtrack limit, nobody knows what the
+     * pattern would have found. The whole subject is then replaced. A pattern that does not
+     * compile fails for every subject; it is reported and skipped, so the others still apply.
+     *
+     * @param array<string, string>|null $patterns Apply only these; null applies all of them
      */
-    public function applyPatterns(string $subject): string
+    public function applyPatterns(string $subject, ?array $patterns = null): string
     {
         $result = $subject;
 
-        foreach ($this->patterns as $regex => $replacement) {
+        foreach ($patterns ?? $this->patterns as $regex => $replacement) {
             try {
                 /** @psalm-suppress ArgumentTypeCoercion */
                 $newResult = preg_replace($regex, $replacement, $result, -1, $count);
 
-                if ($newResult === null) {
-                    $newResult = $this->retryOnMalformedUtf8($regex, $replacement, $result, $count);
-                }
+                $newResult ??= $this->retryOnMalformedUtf8($regex, $replacement, $result, $count);
 
                 if ($newResult === null) {
-                    $error = preg_last_error_msg();
+                    $this->audit('preg_replace_error', $result, 'Error: ' . preg_last_error_msg());
 
-                    if ($this->auditLogger !== null) {
-                        ($this->auditLogger)('preg_replace_error', $result, 'Error: ' . $error);
+                    /** @psalm-suppress ArgumentTypeCoercion */
+                    if (@preg_match($regex, '') === false) {
+                        continue;
                     }
 
-                    continue;
+                    return MaskConstants::MASK_REDACTED;
                 }
 
                 if ($count > 0) {
                     $result = $newResult;
                 }
             } catch (Error $e) {
-                if ($this->auditLogger !== null) {
-                    ($this->auditLogger)('regex_error', $regex, $e->getMessage());
-                }
+                $this->audit('regex_error', $regex, $e->getMessage());
 
-                continue;
+                return MaskConstants::MASK_REDACTED;
             }
         }
 
@@ -278,9 +261,11 @@ final class MaskingOrchestrator
             return null;
         }
 
-        if ($this->auditLogger !== null) {
-            ($this->auditLogger)('malformed_utf8_scrubbed', $subject, 'Retrying masking on scrubbed value');
-        }
+        $this->audit(
+            'malformed_utf8_scrubbed',
+            $subject,
+            'Retrying masking on scrubbed value'
+        );
 
         /** @psalm-suppress ArgumentTypeCoercion */
         return preg_replace($regex, $replacement, mb_scrub($subject, 'UTF-8'), -1, $count);
@@ -299,14 +284,6 @@ final class MaskingOrchestrator
     }
 
     /**
-     * Get the context processor for direct access.
-     */
-    public function getContextProcessor(): ContextProcessor
-    {
-        return $this->contextProcessor;
-    }
-
-    /**
      * Get the recursive processor for direct access.
      */
     public function getRecursiveProcessor(): RecursiveProcessor
@@ -315,22 +292,36 @@ final class MaskingOrchestrator
     }
 
     /**
-     * Get the array accessor factory.
-     */
-    public function getArrayAccessorFactory(): ArrayAccessorFactory
-    {
-        return $this->arrayAccessorFactory;
-    }
-
-    /**
      * Set the audit logger callable.
+     *
+     * Every collaborator reports through audit(), which reads this property on each call. None of
+     * them can therefore keep sending original values to a logger that was replaced or removed.
      *
      * @param callable(string,mixed,mixed):void|null $auditLogger
      */
     public function setAuditLogger(?callable $auditLogger): void
     {
         $this->auditLogger = $auditLogger;
-        $this->contextProcessor->setAuditLogger($auditLogger);
-        $this->recursiveProcessor->setAuditLogger($auditLogger);
+    }
+
+    /**
+     * Report to the audit logger, if there is one.
+     *
+     * A failing audit sink must not break the log call that triggered it. The failure goes to
+     * PHP's error log with the class name only, because the message may quote the original value.
+     *
+     * @internal Shared with GdprProcessor
+     */
+    public function audit(string $path, mixed $original, mixed $masked): void
+    {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        try {
+            ($this->auditLogger)($path, $original, $masked);
+        } catch (Throwable $e) {
+            error_log('GDPR audit logger failed: ' . $e::class);
+        }
     }
 }

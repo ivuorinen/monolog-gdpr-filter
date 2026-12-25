@@ -8,11 +8,10 @@ use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
-use Ivuorinen\MonologGdprFilter\Exceptions\AuditLoggingException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
@@ -22,7 +21,6 @@ use Tests\TestHelpers;
  * Integration tests for GDPR processor with rate-limited audit logging.
  *
  * @api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated audit logger methods
  */
 class GdprProcessorRateLimitingIntegrationTest extends TestCase
 {
@@ -36,14 +34,6 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
     {
         parent::setUp();
         $this->auditLogs = [];
-        RateLimiter::clearAll();
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        RateLimiter::clearAll();
-        parent::tearDown();
     }
 
     public function testProcessorWithRateLimitedAuditLogger(): void
@@ -54,7 +44,8 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
 
         $processor = $this->createProcessor(
             [TestConstants::PATTERN_EMAIL_TEST => MaskConstants::MASK_EMAIL],
-            [TestConstants::FIELD_USER_EMAIL => 'masked@example.com'], // Add field path masking to generate audit logs
+            // Add field path masking to generate audit logs
+            [TestConstants::FIELD_USER_EMAIL => 'masked@example.com'],
             [],
             $rateLimitedLogger
         );
@@ -77,7 +68,10 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
 
             $result = $processor($logRecord);
             $this->assertStringContainsString(MaskConstants::MASK_EMAIL, $result->message);
-            $this->assertEquals('masked@example.com', $result->context['user'][TestConstants::CONTEXT_EMAIL]);
+            $this->assertEquals(
+                'masked@example.com',
+                $result->context['user'][TestConstants::CONTEXT_EMAIL]
+            );
         }
 
         // With testing profile (1000 per minute), all should go through
@@ -92,7 +86,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
 
         $processor = $this->createProcessor(
             [TestConstants::PATTERN_EMAIL_TEST => MaskConstants::MASK_EMAIL],
-            [],
+            [TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL],
             [],
             $strictAuditLogger
         );
@@ -105,7 +99,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
                 'test',
                 Level::Info,
                 sprintf(TestConstants::TEMPLATE_MESSAGE_EMAIL, $i),
-                []
+                ['user' => [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_USER]]
             );
 
             $result = $processor($logRecord);
@@ -118,7 +112,9 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
         $this->assertSame(60, $processedCount);
 
         // But audit logs should be rate limited (strict = 50 per minute)
-        $this->assertLessThanOrEqual(52, count($this->auditLogs)); // 50 + some rate limit warnings
+        $entries = array_count_values(array_column($this->auditLogs, 'path'));
+        $this->assertSame(50, $entries[TestConstants::FIELD_USER_EMAIL]);
+        $this->assertArrayHasKey('rate_limit_exceeded', $entries);
     }
 
     public function testMultipleOperationTypesWithRateLimiting(): void
@@ -149,7 +145,8 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
 
         // Should have some audit logs but not all due to rate limiting
         $this->assertGreaterThan(0, count($this->auditLogs));
-        $this->assertLessThan(20, count($this->auditLogs)); // Would be 20 without rate limiting (2 per record * 10)
+        // Would be 20 without rate limiting (2 per record * 10)
+        $this->assertLessThan(20, count($this->auditLogs));
 
         // Should contain rate limit warnings
         $rateLimitWarnings = array_filter(
@@ -208,7 +205,10 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
         $this->assertGreaterThan(0, count($this->auditLogs));
 
         // Check for conditional skip logs
-        $conditionalSkips = array_filter($this->auditLogs, fn(array $log): bool => $log['path'] === 'conditional_skip');
+        $conditionalSkips = array_filter(
+            $this->auditLogs,
+            fn(array $log): bool => $log['path'] === 'conditional_skip'
+        );
         $this->assertGreaterThan(0, count($conditionalSkips));
     }
 
@@ -239,7 +239,8 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
                 new DateTimeImmutable(),
                 'test',
                 Level::Info,
-                "Data type test with test@example.com", // Include regex pattern to trigger audit logs
+                // Include regex pattern to trigger audit logs
+                "Data type test with test@example.com",
                 [
                     'text' => sprintf(
                         'String value %d with test@example.com',
@@ -257,7 +258,8 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
                 (string) $result->context['text']
             ); // Field path regex masking
             $this->assertEquals('999', $result->context['number']); // Field path static replacement
-            $this->assertTrue($result->context['flag']); // Boolean not masked (no field path for it)
+            // Boolean not masked (no field path for it)
+            $this->assertTrue($result->context['flag']);
         }
 
         // Should have audit logs for field path masking
@@ -270,7 +272,7 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
         $failingAuditLogger = function (string $path, mixed $original, mixed $masked): void {
             // Simulate work that might fail or be slow
             if (str_contains($path, 'error')) {
-                throw AuditLoggingException::callbackFailed($path, $original, $masked, 'Audit logging failed');
+                throw new GdprProcessorException('Audit logging failed');
             }
 
             $this->auditLogs[] = [

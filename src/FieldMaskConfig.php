@@ -60,7 +60,8 @@ final readonly class FieldMaskConfig
      * @param string $replacement The replacement string (default: '***MASKED***')
      *
      * @throws InvalidConfigurationException|InvalidRegexPatternException When pattern
-     *                           is empty or invalid, or replacement is empty
+     *                           is empty, invalid or prone to catastrophic backtracking,
+     *                           or replacement is empty
      */
     public static function regexMask(string $pattern, string $replacement = Mask::MASK_MASKED): self
     {
@@ -76,8 +77,13 @@ final readonly class FieldMaskConfig
 
         // Validate regex pattern syntax
         if (!self::isValidRegexPattern($pattern)) {
-            throw InvalidRegexPatternException::forPattern($pattern, 'Invalid regex pattern syntax');
+            throw InvalidRegexPatternException::forPattern(
+                $pattern,
+                'Invalid regex pattern syntax'
+            );
         }
+
+        PatternValidator::reportExponentialPattern($pattern);
 
         return new self(self::MASK_REGEX, $pattern . '::' . $replacement);
     }
@@ -109,8 +115,7 @@ final readonly class FieldMaskConfig
             return null;
         }
 
-        $parts = explode('::', $this->replacement, 2);
-        return $parts[0] ?? null;
+        return self::splitJoined($this->replacement)[0];
     }
 
     /**
@@ -121,11 +126,48 @@ final readonly class FieldMaskConfig
     public function getReplacement(): ?string
     {
         if ($this->type === self::MASK_REGEX && $this->replacement !== null) {
-            $parts = explode('::', $this->replacement, 2);
-            return $parts[1] ?? Mask::MASK_MASKED;
+            return self::splitJoined($this->replacement)[1] ?? Mask::MASK_MASKED;
         }
 
         return $this->replacement;
+    }
+
+    /**
+     * Separate a joined "pattern::replacement" string.
+     *
+     * The public $replacement property holds the joined form, and both halves may contain "::"
+     * themselves. The right separator is the first one with a complete pattern to its left:
+     * earlier ones cut the pattern before its closing delimiter. When no separator qualifies,
+     * the first one is used.
+     *
+     * @return array{0: string, 1?: string}
+     */
+    private static function splitJoined(string $joined): array
+    {
+        $offset = 0;
+        while (($position = strpos($joined, '::', $offset)) !== false) {
+            $pattern = substr($joined, 0, $position);
+            if (self::isValidRegexPattern($pattern)) {
+                return [$pattern, substr($joined, $position + 2)];
+            }
+
+            $offset = $position + 1;
+        }
+
+        return explode('::', $joined, 2);
+    }
+
+    /**
+     * Restore an instance from var_export() output.
+     *
+     * Laravel's "config:cache" stores configuration this way. Without this method a config file
+     * that holds a FieldMaskConfig can be cached, but the application then fails to start.
+     *
+     * @param array{type: string, replacement: string|null} $properties
+     */
+    public static function __set_state(array $properties): self
+    {
+        return new self($properties['type'], $properties['replacement']);
     }
 
     /**
@@ -141,45 +183,6 @@ final readonly class FieldMaskConfig
             'type' => $this->type,
             'replacement' => $this->replacement,
         ];
-    }
-
-    /**
-     * Create from array representation.
-     *
-     * @param array<string, mixed> $data
-     *
-     * @throws InvalidConfigurationException|InvalidRegexPatternException When data contains invalid values
-     */
-    public static function fromArray(array $data): self
-    {
-        $type = $data['type'] ?? self::REPLACE;
-        $replacement = $data['replacement'] ?? null;
-
-        // Validate type
-        $validTypes = [self::MASK_REGEX, self::REMOVE, self::REPLACE];
-        if (!in_array($type, $validTypes, true)) {
-            $validList = implode(', ', $validTypes);
-            throw InvalidConfigurationException::forParameter(
-                'type',
-                $type,
-                sprintf("Must be one of: %s", $validList)
-            );
-        }
-
-        // Validate replacement for REPLACE type - only when explicitly provided
-        if (
-            $type === self::REPLACE &&
-            array_key_exists('replacement', $data) &&
-            ($replacement === null || trim($replacement) === '')
-        ) {
-            throw InvalidConfigurationException::forParameter(
-                'replacement',
-                null,
-                'Cannot be null or empty for REPLACE type'
-            );
-        }
-
-        return new self($type, $replacement);
     }
 
     /**
@@ -212,7 +215,11 @@ final readonly class FieldMaskConfig
             if ($isValid && preg_match('/^(.)(.*?)\1[gimuxXs]*$/', $pattern, $matches)) {
                 $patternContent = $matches[2];
                 // Reject patterns that are empty or only whitespace-based
-                if ($patternContent === '' || trim($patternContent) === '' || $patternContent === '\s*') {
+                if (
+                    $patternContent === ''
+                    || trim($patternContent) === ''
+                    || $patternContent === '\s*'
+                ) {
                     $isValid = false;
                 }
             }

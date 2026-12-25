@@ -26,7 +26,10 @@ class InvalidConfigurationExceptionTest extends TestCase
         );
 
         $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString("Invalid field path 'user.invalid'", $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid field path 'user.invalid'",
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('Field path is malformed', $exception->getMessage());
     }
 
@@ -40,7 +43,10 @@ class InvalidConfigurationExceptionTest extends TestCase
         );
 
         $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString("Invalid data type mask for 'unknown_type'", $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid data type mask for 'unknown_type'",
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('Type is not supported', $exception->getMessage());
     }
 
@@ -53,8 +59,14 @@ class InvalidConfigurationExceptionTest extends TestCase
         );
 
         $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString("Invalid conditional rule 'invalid_rule'", $exception->getMessage());
-        $this->assertStringContainsString('Rule callback is not callable', $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid conditional rule 'invalid_rule'",
+            $exception->getMessage()
+        );
+        $this->assertStringContainsString(
+            'Rule callback is not callable',
+            $exception->getMessage()
+        );
     }
 
     #[Test]
@@ -67,8 +79,14 @@ class InvalidConfigurationExceptionTest extends TestCase
         );
 
         $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString("Invalid configuration parameter 'max_depth'", $exception->getMessage());
-        $this->assertStringContainsString('Value exceeds maximum allowed', $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid configuration parameter 'max_depth'",
+            $exception->getMessage()
+        );
+        $this->assertStringContainsString(
+            'Value exceeds maximum allowed',
+            $exception->getMessage()
+        );
     }
 
     #[Test]
@@ -81,20 +99,6 @@ class InvalidConfigurationExceptionTest extends TestCase
     }
 
     #[Test]
-    public function exceedsMaxLengthCreatesException(): void
-    {
-        $exception = InvalidConfigurationException::exceedsMaxLength(
-            'field_path',
-            500,
-            255
-        );
-
-        $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString('Field_path length (500) exceeds maximum', $exception->getMessage());
-        $this->assertStringContainsString('255', $exception->getMessage());
-    }
-
-    #[Test]
     public function invalidTypeCreatesException(): void
     {
         $exception = InvalidConfigurationException::invalidType(
@@ -104,7 +108,10 @@ class InvalidConfigurationExceptionTest extends TestCase
         );
 
         $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString('Callback must be of type callable', $exception->getMessage());
+        $this->assertStringContainsString(
+            'Callback must be of type callable',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('got string', $exception->getMessage());
     }
 

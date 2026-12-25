@@ -6,10 +6,12 @@ namespace Tests;
 
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
@@ -22,7 +24,11 @@ final class ContextProcessorTest extends TestCase
 {
     public function testMaskFieldPathsWithRegexMask(): void
     {
-        $regexProcessor = fn(string $val): string => str_replace('test', MaskConstants::MASK_GENERIC, $val);
+        $regexProcessor = fn(string $val): string => str_replace(
+            'test',
+            MaskConstants::MASK_GENERIC,
+            $val
+        );
         $emailConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_TEST,
             MaskConstants::MASK_GENERIC
@@ -34,7 +40,9 @@ final class ContextProcessorTest extends TestCase
             $regexProcessor
         );
 
-        $accessor = new DotArrayAccessor([TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST]);
+        $accessor = new DotArrayAccessor([
+            TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST,
+        ]);
         $processed = $processor->maskFieldPaths($accessor);
 
         $this->assertSame([TestConstants::CONTEXT_EMAIL], $processed);
@@ -63,7 +71,11 @@ final class ContextProcessorTest extends TestCase
     {
         $regexProcessor = fn(string $val): string => $val;
         $processor = new ContextProcessor(
-            [TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS)],
+            [
+                TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::replace(
+                    TestConstants::MASK_REDACTED_BRACKETS
+                ),
+            ],
             [],
             null,
             $regexProcessor
@@ -73,7 +85,10 @@ final class ContextProcessorTest extends TestCase
         $processed = $processor->maskFieldPaths($accessor);
 
         $this->assertSame([TestConstants::CONTEXT_PASSWORD], $processed);
-        $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $accessor->get(TestConstants::CONTEXT_PASSWORD));
+        $this->assertSame(
+            TestConstants::MASK_REDACTED_BRACKETS,
+            $accessor->get(TestConstants::CONTEXT_PASSWORD)
+        );
     }
 
     public function testMaskFieldPathsSkipsNonExistentPaths(): void
@@ -96,8 +111,16 @@ final class ContextProcessorTest extends TestCase
     public function testMaskFieldPathsWithAuditLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -120,8 +143,16 @@ final class ContextProcessorTest extends TestCase
     public function testMaskFieldPathsWithRemoveLogsAudit(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -180,13 +211,21 @@ final class ContextProcessorTest extends TestCase
     public function testProcessCustomCallbacksWithException(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
         $callback = function (): never {
-            throw new RuleExecutionException('Callback error');
+            throw new GdprProcessorException('Callback error');
         };
 
         $processor = new ContextProcessor(
@@ -200,8 +239,8 @@ final class ContextProcessorTest extends TestCase
         $processed = $processor->processCustomCallbacks($accessor);
 
         $this->assertSame(['field'], $processed);
-        // Field value should remain unchanged after exception
-        $this->assertSame('value', $accessor->get('field'));
+        // The field was meant to be masked, so its value must not survive the exception
+        $this->assertSame(MaskConstants::MASK_REDACTED, $accessor->get('field'));
         // Should log the error
         $this->assertCount(1, $auditLog);
         $this->assertStringContainsString('_callback_error', $auditLog[0]['path']);
@@ -210,8 +249,16 @@ final class ContextProcessorTest extends TestCase
     public function testProcessCustomCallbacksWithAuditLog(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -279,12 +326,11 @@ final class ContextProcessorTest extends TestCase
         $this->assertFalse($result['remove']);
     }
 
+    #[DoesNotPerformAssertions]
     public function testLogAuditDoesNothingWhenNoLogger(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $regexProcessor = fn(string $val): string => $val;
         $processor = new ContextProcessor([], [], null, $regexProcessor);
 
@@ -295,8 +341,16 @@ final class ContextProcessorTest extends TestCase
     public function testLogAuditDoesNothingWhenValuesUnchanged(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -306,27 +360,19 @@ final class ContextProcessorTest extends TestCase
         $this->assertCount(0, $auditLog);
     }
 
-    public function testSetAuditLogger(): void
-    {
-        $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
-        };
-
-        $regexProcessor = fn(string $val): string => $val;
-        $processor = new ContextProcessor([], [], null, $regexProcessor);
-
-        $processor->setAuditLogger($auditLogger);
-        $processor->logAudit('path', 'original', TestConstants::DATA_MASKED);
-
-        $this->assertCount(1, $auditLog);
-    }
-
     public function testProcessCustomCallbacksDoesNotLogWhenValueUnchanged(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -344,5 +390,77 @@ final class ContextProcessorTest extends TestCase
 
         // Should not log when value unchanged
         $this->assertCount(0, $auditLog);
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function fieldPatternProvider(): array
+    {
+        return [
+            'every match' => ['card 1234 and 5678', 'card NUM and NUM'],
+            'array' => [['a' => 12, 'b' => 'x'], '{"a":NUM,"b":"x"}'],
+            'integer' => [1234, 'NUM'],
+            'malformed UTF-8 is replaced as a whole' => ["1234 \xC3\x28", 'NUM'],
+        ];
+    }
+
+    /**
+     * The pattern of the field applies, and not the general patterns.
+     */
+    #[DataProvider('fieldPatternProvider')]
+    public function testFieldPatternDecidesTheResult(mixed $value, string $expected): void
+    {
+        $processor = new ContextProcessor(
+            ['card' => FieldMaskConfig::regexMask('/\d+/u', 'NUM')],
+            [],
+            null,
+            static fn(string $val): string => 'general patterns'
+        );
+        $accessor = new DotArrayAccessor(['card' => $value]);
+
+        $processor->maskFieldPaths($accessor);
+
+        $this->assertSame($expected, $accessor->get('card'));
+    }
+
+    public function testAFieldPatternThatFailsIsAudited(): void
+    {
+        $paths = [];
+        $processor = new ContextProcessor(
+            ['card' => FieldMaskConfig::regexMask('/\d+/u', 'NUM')],
+            [],
+            static function (string $path) use (&$paths): void {
+                $paths[] = $path;
+            },
+            static fn(string $val): string => $val
+        );
+
+        $processor->maskFieldPaths(new DotArrayAccessor(['card' => "1234 \xC3\x28"]));
+
+        $this->assertSame(['card_regex_mask_error', 'card'], $paths);
+    }
+
+    /**
+     * An exception from application code can quote credentials, on both ways to a callback.
+     */
+    public function testCallbackErrorsAreSanitizedBeforeTheyAreAudited(): void
+    {
+        $audit = [];
+        $failing = static fn(): never => throw new GdprProcessorException('db password=hunter2');
+        $processor = new ContextProcessor(
+            [],
+            ['field' => $failing],
+            static function (string $path, mixed $original, mixed $masked) use (&$audit): void {
+                $audit[] = [$path, $masked];
+            },
+            static fn(string $val): string => $val
+        );
+
+        $processor->processCustomCallbacks(new DotArrayAccessor(['field' => 'value']));
+        $processor->maskValue('field', 'value', null);
+
+        $entry = ['field_callback_error', 'Callback failed: db password=***'];
+        $this->assertSame([$entry, $entry], $audit);
     }
 }

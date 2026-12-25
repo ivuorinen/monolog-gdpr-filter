@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\Anonymization;
 
 /**
- * Represents a generalization strategy for k-anonymity.
+ * Represents a generalization strategy for one attribute, used by KAnonymizer.
  *
  * @api
  */

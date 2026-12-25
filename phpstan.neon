@@ -18,9 +18,6 @@ parameters:
         - '#Method .* return type has no value type specified in iterable type array#'
         - '#Property .* type has no value type specified in iterable type array#'
 
-        # Allow configuration array access patterns
-        - '#Offset .* does not exist on array#'
-
         # Allow intentional validation test failures
         - '#Parameter .* of (method|class) Ivuorinen\\MonologGdprFilter\\(GdprProcessor|RateLimitedAuditLogger).*(constructor|__construct).* expects .*, .* given#'
         - '#Parameter \#1 \$patterns of static method Ivuorinen\\MonologGdprFilter\\InputValidator::validatePatterns\(\) expects array<string, string>, array.* given#'
@@ -40,9 +37,6 @@ parameters:
         - '#Call to method PHPUnit\\Framework\\Assert::(assertIsArray|assertIsInt|assertTrue|assertContainsOnlyInstancesOf)\(\) .* will always evaluate to true#'
         - '#Call to method PHPUnit\\Framework\\Assert::(assertIsString|assertIsFloat|assertIsBool)\(\) with .* will always evaluate to true#'
 
-        # Allow PHPUnit attributes with named arguments
-        - '#Attribute class PHPUnit\\Framework\\Attributes\\.*#'
-
         # Allow unused test constants (used by trait)
         - '#Constant Tests\\.*::.* is unused#'
 
@@ -59,7 +53,6 @@ parameters:
     excludePaths:
         - vendor/*
         - .phpunit.cache/*
-        - src/Laravel/*
 
     # Custom rules (none for now)
     customRulesetUsed: false

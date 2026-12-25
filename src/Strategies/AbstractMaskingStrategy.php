@@ -110,19 +110,16 @@ abstract class AbstractMaskingStrategy implements MaskingStrategyInterface
      */
     protected function pathMatches(string $path, string $pattern): bool
     {
-        // Exact match
-        if ($path === $pattern) {
-            return true;
+        if ($path === $pattern || !str_contains($pattern, '*')) {
+            return $path === $pattern;
         }
 
-        // Wildcard match
-        if (str_contains($pattern, '*')) {
-            // Escape dots and replace * with .*
-            $regexPattern = '/^' . str_replace(['\\', '.', '*'], ['\\\\', '\\.', '.*'], $pattern) . '$/';
-            return preg_match($regexPattern, $path) === 1;
-        }
+        // Quote everything first: "a/b" and "items[0]" are valid field names too
+        $quoted = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/Ds';
+        // Only dots used to be quoted, so existing paths may rely on syntax like (a|b).*
+        $unquoted = '/^' . str_replace(['\\', '.', '*'], ['\\\\', '\\.', '.*'], $pattern) . '$/';
 
-        return false;
+        return preg_match($quoted, $path) === 1 || @preg_match($unquoted, $path) === 1;
     }
 
     /**

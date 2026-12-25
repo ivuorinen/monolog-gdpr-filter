@@ -24,26 +24,15 @@
     <directory name="tests" />
     <ignoreFiles>
       <directory name="vendor" />
-      <directory name="src/Laravel" />
     </ignoreFiles>
   </projectFiles>
 
   <plugins>
     <pluginClass class="Psalm\PhpUnitPlugin\Plugin" />
+    <pluginClass class="Orklah\StrictEquality\Plugin" />
   </plugins>
 
   <issueHandlers>
-    <!-- Laravel function compatibility -->
-    <UndefinedFunction>
-      <errorLevel type="suppress">
-        <referencedFunction name="config" />
-        <referencedFunction name="app" />
-        <referencedFunction name="now" />
-        <referencedFunction name="config_path" />
-        <referencedFunction name="env" />
-      </errorLevel>
-    </UndefinedFunction>
-
     <!-- Complex return type issues in GdprProcessor -->
     <InvalidReturnType>
       <errorLevel type="suppress">
@@ -107,9 +96,6 @@
         <directory name="tests" />
       </errorLevel>
     </UndefinedFunction>
-
-    <!-- Laravel-specific patterns -->
-    <!-- (Laravel directory is excluded from scanning) -->
 
     <!-- Public API surface is intentionally wider than internal usage (161 issues) -->
     <PossiblyUnusedMethod errorLevel="suppress" />

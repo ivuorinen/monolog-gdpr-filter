@@ -6,24 +6,16 @@ namespace Tests\ArrayAccessor;
 
 use Adbar\Dot;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
 /**
- * Tests for ArrayAccessorInterface implementations.
+ * Tests for DotArrayAccessor.
  *
  * @api
  */
-final class ArrayAccessorInterfaceTest extends TestCase
+final class DotArrayAccessorTest extends TestCase
 {
-    public function testDotArrayAccessorImplementsInterface(): void
-    {
-        $accessor = new DotArrayAccessor([]);
-
-        $this->assertInstanceOf(ArrayAccessorInterface::class, $accessor);
-    }
-
     public function testHasReturnsTrueForExistingPath(): void
     {
         $accessor = new DotArrayAccessor([
@@ -56,7 +48,10 @@ final class ArrayAccessorInterfaceTest extends TestCase
             ],
         ]);
 
-        $this->assertSame(TestConstants::EMAIL_TEST, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_TEST,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
         $this->assertSame(25, $accessor->get('user.age'));
     }
 
@@ -75,7 +70,10 @@ final class ArrayAccessorInterfaceTest extends TestCase
         $accessor->set(TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_NEW);
 
         $this->assertTrue($accessor->has(TestConstants::FIELD_USER_EMAIL));
-        $this->assertSame(TestConstants::EMAIL_NEW, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_NEW,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
     }
 
     public function testSetOverwritesExistingPath(): void
@@ -86,7 +84,10 @@ final class ArrayAccessorInterfaceTest extends TestCase
 
         $accessor->set(TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_NEW);
 
-        $this->assertSame(TestConstants::EMAIL_NEW, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_NEW,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
     }
 
     public function testDeleteRemovesPath(): void
@@ -184,5 +185,22 @@ final class ArrayAccessorInterfaceTest extends TestCase
         $this->assertTrue($accessor->has('items.0'));
         $this->assertSame('first', $accessor->get('items.0'));
         $this->assertSame('second', $accessor->get('items.1'));
+    }
+
+    public function testSetReplacesALiteralDottedKey(): void
+    {
+        $nested = [TestConstants::CONTEXT_PASSWORD => 'y'];
+        $accessor = new DotArrayAccessor([
+            TestConstants::FIELD_USER_PASSWORD => 'x',
+            'user' => $nested,
+        ]);
+
+        $accessor->set(TestConstants::FIELD_USER_PASSWORD, '[P]');
+
+        $this->assertSame('[P]', $accessor->get(TestConstants::FIELD_USER_PASSWORD));
+        $this->assertSame(
+            [TestConstants::FIELD_USER_PASSWORD => '[P]', 'user' => $nested],
+            $accessor->all()
+        );
     }
 }

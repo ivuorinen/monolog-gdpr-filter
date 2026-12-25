@@ -124,7 +124,7 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $result = $strategy->mask(12345, 'test.path', $logRecord);
 
         $this->assertIsInt($result);
-        $this->assertEquals(999, $result);
+        $this->assertSame(999, $result);
     }
 
     public function testApplyTypeMaskForFloat(): void
@@ -137,7 +137,7 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $result = $strategy->mask(123.456, 'test.path', $logRecord);
 
         $this->assertIsFloat($result);
-        $this->assertEquals(99.99, $result);
+        $this->assertSame(99.99, $result);
     }
 
     public function testApplyTypeMaskForFloatWithInvalidMask(): void
@@ -213,7 +213,7 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $result = $strategy->mask('sensitive data', 'test.path', $logRecord);
 
         $this->assertIsString($result);
-        $this->assertEquals(MaskConstants::MASK_MASKED, $result);
+        $this->assertSame(MaskConstants::MASK_MASKED, $result);
     }
 
     public function testIncludePathsFiltering(): void
@@ -226,12 +226,18 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $logRecord = $this->createLogRecord();
 
         // Should apply to included paths
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord));
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $logRecord)
+        );
         $this->assertTrue($strategy->shouldApply('test', 'account.details', $logRecord));
 
         // Should not apply to non-included paths
-        $this->assertFalse($strategy->shouldApply('test', TestConstants::FIELD_SYSTEM_LOG, $logRecord));
+        $this->assertFalse(
+            $strategy->shouldApply('test', TestConstants::FIELD_SYSTEM_LOG, $logRecord)
+        );
         $this->assertFalse($strategy->shouldApply('test', 'other.field', $logRecord));
     }
 
@@ -246,10 +252,14 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $logRecord = $this->createLogRecord();
 
         // Should apply to included paths not in exclude list
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord)
+        );
 
         // Should not apply to excluded paths
-        $this->assertFalse($strategy->shouldApply('test', TestConstants::FIELD_USER_PUBLIC, $logRecord));
+        $this->assertFalse(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_PUBLIC, $logRecord)
+        );
         $this->assertFalse($strategy->shouldApply('test', 'user.id', $logRecord));
     }
 
@@ -263,7 +273,9 @@ final class DataTypeMaskingStrategyEnhancedTest extends TestCase
         $logRecord = $this->createLogRecord();
 
         // Test wildcard matching
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_EMAIL, $logRecord)
+        );
         $this->assertTrue($strategy->shouldApply('test', 'admin.email', $logRecord));
         $this->assertTrue($strategy->shouldApply('test', 'data.user.sensitive', $logRecord));
         $this->assertTrue($strategy->shouldApply('test', 'data.admin.sensitive', $logRecord));

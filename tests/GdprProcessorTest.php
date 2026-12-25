@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
@@ -13,9 +14,9 @@ use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
-use Monolog\JsonSerializableDateTimeImmutable;
 use Monolog\Level;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\TestCase;
@@ -43,7 +44,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -51,7 +52,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(self::MASKED_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            self::MASKED_EMAIL,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testRemoveField(): void
@@ -62,7 +66,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Sensitive info',
@@ -82,7 +86,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Payment processed',
@@ -104,7 +108,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths, $customCallbacks);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Name logged',
@@ -127,7 +131,7 @@ class GdprProcessorTest extends TestCase
         };
         $processor = $this->createProcessor($patterns, $fieldPaths, [], $auditLogger);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -136,7 +140,11 @@ class GdprProcessorTest extends TestCase
         );
         $processor($record);
         $this->assertNotEmpty($auditCalls);
-        $expected = [TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_JOHN_DOE, Mask::MASK_EMAIL];
+        $expected = [
+            TestConstants::FIELD_USER_EMAIL,
+            TestConstants::EMAIL_JOHN_DOE,
+            Mask::MASK_EMAIL,
+        ];
         $this->assertSame($expected, $auditCalls[0]);
     }
 
@@ -191,7 +199,7 @@ class GdprProcessorTest extends TestCase
         $patterns = DefaultPatterns::get();
         $processor = $this->createProcessor($patterns);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'Sensitive info',
@@ -206,7 +214,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(self::MASKED_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            self::MASKED_EMAIL,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame(Mask::MASK_HETU, $processed->context['user']['ssn']);
         $this->assertSame(Mask::MASK_CC, $processed->context['user']['card']);
     }
@@ -215,11 +226,12 @@ class GdprProcessorTest extends TestCase
     {
         $patterns = DefaultPatterns::get();
         $fieldPaths = [
-            TestConstants::FIELD_USER_EMAIL => Mask::MASK_BRACKETS, // string, not FieldMaskConfig
+            // string, not FieldMaskConfig
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_MASKED_BRACKETS,
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -227,7 +239,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(Mask::MASK_BRACKETS, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            TestConstants::MASK_MASKED_BRACKETS,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testNonStringValueInContext(): void
@@ -238,7 +253,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: 'User registered',
@@ -257,7 +272,7 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
-            datetime: new JsonSerializableDateTimeImmutable(true),
+            datetime: new DateTimeImmutable(),
             channel: 'test',
             level: Level::Info,
             message: static::USER_REGISTERED,
@@ -314,7 +329,11 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns);
         $result = $processor->regExpMessage('foo');
-        $this->assertSame('', $result, 'An empty masking result must not fall back to the original');
+        $this->assertSame(
+            '',
+            $result,
+            'An empty masking result must not fall back to the original'
+        );
     }
 
     public function testRegExpMessageReturnsStringZeroWhenThatIsTheMaskedResult(): void
@@ -330,11 +349,18 @@ class GdprProcessorTest extends TestCase
     public function testCreateRateLimitedAuditLoggerReturnsRateLimitedLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
-        /** @psalm-suppress DeprecatedMethod */
         $rateLimitedLogger = GdprProcessor::createRateLimitedAuditLogger($auditLogger, 'testing');
 
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $rateLimitedLogger);
@@ -344,7 +370,6 @@ class GdprProcessorTest extends TestCase
     {
         $logStorage = [];
 
-        /** @psalm-suppress DeprecatedMethod */
         $logger = GdprProcessor::createArrayAuditLogger($logStorage, false);
 
         // Logger is a Closure which is callable
@@ -355,18 +380,16 @@ class GdprProcessorTest extends TestCase
     {
         $logStorage = [];
 
-        /** @psalm-suppress DeprecatedMethod */
         $logger = GdprProcessor::createArrayAuditLogger($logStorage, true);
 
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $logger);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidatePatternsArraySucceedsWithValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         $patterns = [
             TestConstants::PATTERN_EMAIL_FULL => Mask::MASK_EMAIL,
             TestConstants::PATTERN_SSN_FORMAT => Mask::MASK_SSN,
@@ -399,8 +422,16 @@ class GdprProcessorTest extends TestCase
     public function testSetAuditLoggerUpdatesLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -412,7 +443,9 @@ class GdprProcessorTest extends TestCase
         $processor->setAuditLogger($auditLogger);
 
         $record = $this->createLogRecord(
-            context: ['user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE]]
+            context: [
+                'user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE],
+            ]
         );
         $processor($record);
 
@@ -422,8 +455,16 @@ class GdprProcessorTest extends TestCase
     public function testSetAuditLoggerToNull(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -437,7 +478,9 @@ class GdprProcessorTest extends TestCase
         $processor->setAuditLogger(null);
 
         $record = $this->createLogRecord(
-            context: ['user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE]]
+            context: [
+                'user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE],
+            ]
         );
         $processor($record);
 

@@ -77,7 +77,12 @@ class InvalidRegexPatternException extends GdprProcessorException
         string $vulnerability,
         ?Throwable $previous = null
     ): static {
-        return self::forPattern($pattern, 'Potential ReDoS vulnerability: ' . $vulnerability, 0, $previous);
+        return self::forPattern(
+            $pattern,
+            'Potential ReDoS vulnerability: ' . $vulnerability,
+            0,
+            $previous
+        );
     }
 
     /**

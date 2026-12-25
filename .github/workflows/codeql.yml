@@ -13,6 +13,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze
@@ -28,7 +32,7 @@ jobs:
         language: ["actions"]
     steps:
       - name: CodeQL Analysis
-        uses: ivuorinen/actions/codeql-analysis@18927fb8ef81fdf20db6e4dde710cb0311338ad8 # v2026.07.29
+        uses: ivuorinen/actions/codeql-analysis@5d72afe7b1289d19309d06d1a575d8106bed4b51 # v2026.12.23
         with:
           language: ${{ matrix.language }}
           queries: security-and-quality

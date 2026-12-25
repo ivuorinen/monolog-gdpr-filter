@@ -163,6 +163,9 @@ final class AbstractMaskingPluginTest extends TestCase
         $patterns = $plugin->getPatterns();
 
         $this->assertArrayHasKey(TestConstants::PATTERN_SECRET, $patterns);
-        $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $patterns[TestConstants::PATTERN_SECRET]);
+        $this->assertSame(
+            TestConstants::MASK_REDACTED_BRACKETS,
+            $patterns[TestConstants::PATTERN_SECRET]
+        );
     }
 }

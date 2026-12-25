@@ -81,7 +81,7 @@ final class MaskingBypassRegressionTest extends TestCase
         $depthReached = [];
         $processor = new GdprProcessor(
             patterns: [],
-            auditLogger: function (string $path, mixed $original, mixed $masked) use (&$depthReached): void {
+            auditLogger: function (string $path, mixed $original) use (&$depthReached): void {
                 if ($path === 'max_depth_reached') {
                     $depthReached[] = $original;
                 }
@@ -146,8 +146,16 @@ final class MaskingBypassRegressionTest extends TestCase
     public static function embeddedValueProvider(): array
     {
         return [
-            'email' => ['user %s logged in', TestConstants::EMAIL_JOHN_DOE, Mask::MASK_EMAIL],
-            'phone' => ['called %s today', TestConstants::PHONE_INTL, Mask::MASK_PHONE],
+            TestConstants::CONTEXT_EMAIL => [
+                'user %s logged in',
+                TestConstants::EMAIL_JOHN_DOE,
+                Mask::MASK_EMAIL,
+            ],
+            TestConstants::CONTEXT_PHONE => [
+                'called %s today',
+                TestConstants::PHONE_INTL,
+                Mask::MASK_PHONE,
+            ],
             'iban' => ['paid to %s ok', TestConstants::IBAN_FI, Mask::MASK_IBAN],
             'us ssn' => ['ssn is %s here', TestConstants::SSN_US, Mask::MASK_USSSN],
             'bearer' => ['auth Bearer %s ok', TestConstants::BEARER_TOKEN, Mask::MASK_TOKEN],
@@ -191,19 +199,19 @@ final class MaskingBypassRegressionTest extends TestCase
         return [
             'empty object preserved' => [
                 '{"meta": {}, "v": "secret"}',
-                '{"meta":{},"v":"***"}',
+                '{"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'bracket inside a string' => [
                 '{"note": "array literal [] here", "meta": {}, "v": "secret"}',
-                '{"note":"array literal [] here","meta":{},"v":"***"}',
+                '{"note":"array literal [] here","meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'nested empty objects' => [
                 '{"a": {}, "b": {"c": {}}, "v": "secret"}',
-                '{"a":{},"b":{"c":{}},"v":"***"}',
+                '{"a":{},"b":{"c":{}},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
             'empty array stays an array' => [
                 '{"list": [], "meta": {}, "v": "secret"}',
-                '{"list":[],"meta":{},"v":"***"}',
+                '{"list":[],"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
             ],
         ];
     }
@@ -220,7 +228,9 @@ final class MaskingBypassRegressionTest extends TestCase
         string $json,
         string $expected
     ): void {
-        $processor = new GdprProcessor(patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_GENERIC]);
+        $processor = new GdprProcessor(
+            patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_GENERIC]
+        );
 
         $this->assertSame($expected, $processor->regExpMessage($json));
     }
@@ -233,11 +243,19 @@ final class MaskingBypassRegressionTest extends TestCase
     #[Test]
     public function jsonShapeCasesAreNotSatisfiedByPlainSubstitution(): void
     {
-        $processor = new GdprProcessor(patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_GENERIC]);
+        $processor = new GdprProcessor(
+            patterns: [TestConstants::PATTERN_SECRET => Mask::MASK_GENERIC]
+        );
         $json = '{"meta": {}, "v": "secret"}';
 
-        $this->assertSame('{"meta":{},"v":"***"}', $processor->regExpMessage($json));
-        $this->assertSame('{"meta": {}, "v": "***"}', $processor->maskMessage($json));
+        $this->assertSame(
+            '{"meta":{},"v":"' . Mask::MASK_GENERIC . '"}',
+            $processor->regExpMessage($json)
+        );
+        $this->assertSame(
+            '{"meta": {}, "v": "' . Mask::MASK_GENERIC . '"}',
+            $processor->maskMessage($json)
+        );
     }
 
     /**
@@ -258,11 +276,31 @@ final class MaskingBypassRegressionTest extends TestCase
             // [sentence template, sensitive value, expected mask, near-miss left untouched]
             'vehicle plate' => ['plate %s seen', 'ABC-1234', Mask::MASK_VEHICLE, 'plate AB seen'],
             'vehicle reverse' => ['plate %s seen', '123-ABC', Mask::MASK_VEHICLE, 'plate 12 seen'],
-            'uk national insurance' => ['ni %s on file', 'AB123456C', Mask::MASK_UKNI, 'ni AB12345 on file'],
-            'canadian sin' => ['sin %s filed', '123-456-789', Mask::MASK_CASIN, 'sin 123-456 filed'],
+            'uk national insurance' => [
+                'ni %s on file',
+                'AB123456C',
+                Mask::MASK_UKNI,
+                'ni AB12345 on file',
+            ],
+            'canadian sin' => [
+                'sin %s filed',
+                '123-456-789',
+                Mask::MASK_CASIN,
+                'sin 123-456 filed',
+            ],
             'uk bank' => ['acct %s ok', '123456-12345678', Mask::MASK_UKBANK, 'acct 1234-5678 ok'],
-            'canadian bank' => ['acct %s ok', '12345-1234567', Mask::MASK_CABANK, 'acct 1234-123 ok'],
-            'medicare' => ['medicare %s ok', '123 45 6789', Mask::MASK_MEDICARE, 'medicare 12 34 ok'],
+            'canadian bank' => [
+                'acct %s ok',
+                '12345-1234567',
+                Mask::MASK_CABANK,
+                'acct 1234-123 ok',
+            ],
+            'medicare' => [
+                'medicare %s ok',
+                '123 45 6789',
+                Mask::MASK_MEDICARE,
+                'medicare 12 34 ok',
+            ],
             'ehic' => ['ehic %s ok', '12-3456-7890-1234-5', Mask::MASK_EHIC, 'ehic 12-3456 ok'],
             'ipv6' => ['addr %s up', '2001:0db8:85a3:0000:0000:8a2e', '***IPv6***', 'addr 2001 up'],
         ];
@@ -284,7 +322,11 @@ final class MaskingBypassRegressionTest extends TestCase
             $masked,
             'Sensitive value was not masked under the expected label'
         );
-        $this->assertStringNotContainsString($sensitive, $masked, 'Sensitive value survived masking');
+        $this->assertStringNotContainsString(
+            $sensitive,
+            $masked,
+            'Sensitive value survived masking'
+        );
         $this->assertSame(
             $nearMiss,
             $processor->maskMessage($nearMiss),

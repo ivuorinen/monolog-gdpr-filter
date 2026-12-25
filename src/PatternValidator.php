@@ -11,30 +11,12 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
  * Validates regex patterns for safety and correctness.
  *
  * This class provides pattern validation with ReDoS (Regular Expression Denial of Service)
- * protection and caching for improved performance.
+ * protection.
  *
  * @api
  */
 final class PatternValidator
 {
-    /**
-     * Instance cache for compiled regex patterns.
-     * @var array<string, bool>
-     */
-    private array $instanceCache = [];
-
-    /**
-     * Upper bound on validation-cache entries, so neither cache grows without limit
-     * in a long-running worker process.
-     */
-    private const int MAX_CACHE_ENTRIES = 1000;
-
-    /**
-     * Static cache for compiled regex patterns (for backward compatibility).
-     * @var array<string, bool>
-     */
-    private static array $validPatternCache = [];
-
     /**
      * Dangerous pattern checks.
      * @var list<non-empty-string>
@@ -54,8 +36,6 @@ final class PatternValidator
         '/\(\([^)]*\+[^)]*\)[^)]*\)\+/',  // ((a+)...)+ pattern
 
         // Character classes with nested quantifiers
-        '/\[[^\]]*\]\*\*/',         // [a-z]** pattern
-        '/\[[^\]]*\]\+\+/',         // [a-z]++ pattern
         '/\([^)]*\[[^\]]*\][^)]*\)\*/', // ([a-z])* pattern
         '/\([^)]*\[[^\]]*\][^)]*\)\+/', // ([a-z])+ pattern
 
@@ -63,13 +43,7 @@ final class PatternValidator
         '/\(\?\=[^)]*\)\([^)]*\)\+/', // (?=...)(...)+
         '/\(\?\<[^)]*\)\([^)]*\)\+/', // (?<...)(...)+
 
-        // Word boundaries with dangerous quantifiers
-        '/\\\\w\+\*/',              // \w+* pattern
-        '/\\\\w\*\+/',              // \w*+ pattern
-
         // Dot with dangerous quantifiers
-        '/\.\*\*/',                 // .** pattern
-        '/\.\+\+/',                 // .++ pattern
         '/\(\.\*\)\+/',             // (.*)+ pattern
         '/\(\.\+\)\*/',             // (.+)* pattern
 
@@ -88,75 +62,47 @@ final class PatternValidator
     ];
 
     /**
-     * Create a new PatternValidator instance.
+     * A repeated group in which every part is optional or repeated itself, one without a limit.
+     *
+     * Examples are (a+)+$ and (\w+\s?){2,}$.
+     *
+     * Such a group has no fixed character that marks where one iteration ends, so PCRE tries
+     * every way to split the subject. A group with a fixed part, like (?:\.\w+)+, is not matched.
+     * Neither is a group at the end of a pattern: nothing after it can fail and start the search.
      */
-    public function __construct()
-    {
-        // Instance cache starts empty
-    }
+    private const string CATASTROPHIC_GROUP = '/\((?:\?:)?'
+        . '(?=(?:\[\^?\]?[^\]]*\]|[^()\[\]])*?(?:[*+]|\{\d+,\}))'
+        . '(?:(?:\[\^?\]?[^\]]*\]|[^()\[\]|*+?{}])(?:[*+?]|\{\d+,\d*\})\??)+'
+        . '\)(?:[*+]|\{\d+,\})(?!\??[^\w\s][a-zA-Z]*$)/';
 
     /**
-     * Static factory method.
+     * Closing delimiters that differ from the opening one.
      */
-    public static function create(): self
-    {
-        return new self();
-    }
-
-    /**
-     * Clear the instance cache.
-     */
-    public function clearInstanceCache(): void
-    {
-        $this->instanceCache = [];
-    }
+    private const array BRACKET_DELIMITERS = ['(' => ')', '[' => ']', '{' => '}', '<' => '>'];
 
     /**
      * Validate that a regex pattern is safe and well-formed.
      */
     public function validate(string $pattern): bool
     {
-        // Check instance cache first
-        if (isset($this->instanceCache[$pattern])) {
-            return $this->instanceCache[$pattern];
+        if (strlen($pattern) < 3) {
+            return false;
         }
 
-        $isValid = $this->performValidation($pattern);
-        self::rememberIn($this->instanceCache, $pattern, $isValid);
+        // Check for basic regex structure
+        $lastDelimPos = strrpos($pattern, self::BRACKET_DELIMITERS[$pattern[0]] ?? $pattern[0]);
 
-        return $isValid;
-    }
-
-    /**
-     * Record a validation result, bounding the cache.
-     *
-     * Callers may validate attacker- or config-supplied patterns, and under a
-     * long-running worker (Octane, RoadRunner, Swoole) an unbounded cache would grow
-     * for the worker's whole lifetime. Oldest entries are dropped first.
-     *
-     * @param array<string, bool> $cache
-     */
-    private static function rememberIn(array &$cache, string $pattern, bool $isValid): void
-    {
-        if (count($cache) >= self::MAX_CACHE_ENTRIES) {
-            $cache = array_slice($cache, intdiv(self::MAX_CACHE_ENTRIES, 2), null, true);
+        // Consolidated validation checks - return false if any basic check fails
+        if (
+            $lastDelimPos === false
+            || $lastDelimPos === 0
+            || $this->checkDangerousPattern($pattern)
+        ) {
+            return false;
         }
 
-        $cache[$pattern] = $isValid;
-    }
-
-    /**
-     * Pre-validate patterns for better runtime performance.
-     *
-     * @param array<string, string> $patterns
-     */
-    public function cacheAllPatterns(array $patterns): void
-    {
-        foreach (array_keys($patterns) as $pattern) {
-            if (!isset($this->instanceCache[$pattern])) {
-                $this->instanceCache[$pattern] = $this->validate($pattern);
-            }
-        }
+        // Test if the pattern is valid by trying to compile it
+        return $this->testPatternCompilation($pattern);
     }
 
     /**
@@ -178,36 +124,43 @@ final class PatternValidator
     }
 
     /**
-     * Get the instance cache.
+     * Trigger a deprecation notice for a pattern that can take exponential time.
      *
-     * @return array<string, bool>
+     * Such patterns were always accepted, except for the shapes that validate() knows, and an
+     * exception would stop an application that works. Nothing leaks in the meantime: a value is
+     * redacted when PCRE gives up on it.
+     *
+     * @internal Shared by the classes that accept patterns
      */
-    public function getInstanceCache(): array
+    public static function reportExponentialPattern(string $pattern): void
     {
-        return $this->instanceCache;
+        if (preg_match(self::CATASTROPHIC_GROUP, self::withoutHarmlessSyntax($pattern)) !== 1) {
+            return;
+        }
+
+        trigger_error(
+            sprintf(
+                'The pattern %s can take exponential time on text that it does not match. '
+                    . 'The next major version will reject it.',
+                $pattern
+            ),
+            E_USER_DEPRECATED
+        );
     }
 
     /**
-     * Perform the actual validation logic.
+     * Reduce a pattern to the syntax that matters for backtracking.
+     *
+     * An escaped character is a literal, whatever it looks like. A possessive quantifier such as
+     * ++ never gives characters back, so it is the cure for backtracking and not a sign of it.
      */
-    private function performValidation(string $pattern): bool
+    private static function withoutHarmlessSyntax(string $pattern): string
     {
-        // Check for basic regex structure
-        $firstChar = $pattern[0];
-        $lastDelimPos = strrpos($pattern, $firstChar);
-
-        // Consolidated validation checks - return false if any basic check fails
-        if (
-            strlen($pattern) < 3
-            || $lastDelimPos === false
-            || $lastDelimPos === 0
-            || $this->checkDangerousPattern($pattern)
-        ) {
-            return false;
-        }
-
-        // Test if the pattern is valid by trying to compile it
-        return $this->testPatternCompilation($pattern);
+        return (string) preg_replace(
+            ['/\\\\./s', '/(?:[*+?]|\{\d*,?\d*\})\+/'],
+            ['x', ''],
+            $pattern
+        );
     }
 
     /**
@@ -215,9 +168,11 @@ final class PatternValidator
      */
     private function checkDangerousPattern(string $pattern): bool
     {
+        $reduced = self::withoutHarmlessSyntax($pattern);
+
         return array_any(
             self::$dangerousPatterns,
-            fn(string $dangerousPattern): bool => preg_match($dangerousPattern, $pattern) === 1
+            fn(string $dangerousPattern): bool => preg_match($dangerousPattern, $reduced) === 1
         );
     }
 
@@ -242,84 +197,5 @@ final class PatternValidator
         } finally {
             restore_error_handler();
         }
-    }
-
-    // =========================================================================
-    // DEPRECATED STATIC METHODS - Use instance methods instead
-    // =========================================================================
-    /**
-     * Clear the pattern validation cache (useful for testing).
-     */
-    #[\Deprecated(message: 'Use instance method clearInstanceCache() instead')]
-    public static function clearCache(): void
-    {
-        self::$validPatternCache = [];
-    }
-
-    /**
-     * Validate that a regex pattern is safe and well-formed.
-     * This helps prevent regex injection and ReDoS attacks.
-     */
-    #[\Deprecated(message: 'Use instance method validate() instead')]
-    public static function isValid(string $pattern): bool
-    {
-        // Check cache first
-        if (isset(self::$validPatternCache[$pattern])) {
-            return self::$validPatternCache[$pattern];
-        }
-
-        $validator = new self();
-        $isValid = $validator->performValidation($pattern);
-
-        self::rememberIn(self::$validPatternCache, $pattern, $isValid);
-        return $isValid;
-    }
-
-    /**
-     * Pre-validate patterns during construction for better runtime performance.
-     *
-     * @param array<string, string> $patterns
-     */
-    #[\Deprecated(message: 'Use instance method cacheAllPatterns() instead')]
-    public static function cachePatterns(array $patterns): void
-    {
-        $instance = new self();
-        foreach (array_keys($patterns) as $pattern) {
-            if (!isset(self::$validPatternCache[$pattern])) {
-                self::$validPatternCache[$pattern] = $instance->validate($pattern);
-            }
-        }
-    }
-
-    /**
-     * Validate all patterns for security before use.
-     * This method can be called to validate patterns before creating a processor.
-     *
-     * @param array<string, string> $patterns
-     * @throws InvalidRegexPatternException If any pattern is invalid or unsafe
-     */
-    #[\Deprecated(message: 'Use instance method validateAllPatterns() instead')]
-    public static function validateAll(array $patterns): void
-    {
-        $instance = new self();
-        foreach (array_keys($patterns) as $pattern) {
-            if (!$instance->validate($pattern)) {
-                throw InvalidRegexPatternException::forPattern(
-                    $pattern,
-                    'Pattern failed validation or is potentially unsafe'
-                );
-            }
-        }
-    }
-
-    /**
-     * Get the current pattern cache.
-     *
-     * @return array<string, bool>
-     */
-    #[\Deprecated(message: 'Use instance method getInstanceCache() instead')]
-    public static function getCache(): array
-    {
-        return self::$validPatternCache;
     }
 }

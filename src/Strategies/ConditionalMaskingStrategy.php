@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\Strategies;
 
 use Throwable;
+use Monolog\Level;
 use Monolog\LogRecord;
+use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 
 /**
@@ -20,8 +23,8 @@ use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 class ConditionalMaskingStrategy extends AbstractMaskingStrategy
 {
     /**
-     * @param MaskingStrategyInterface $wrappedStrategy The strategy to apply when conditions are met
-     * @param array<string, callable(LogRecord): bool> $conditions Named conditions that must be satisfied
+     * @param MaskingStrategyInterface $wrappedStrategy Applied when the conditions are met
+     * @param array<string, callable(LogRecord): bool> $conditions Named conditions to satisfy
      * @param bool $requireAllConditions Whether all conditions must be true (AND) or just one (OR)
      * @param int $priority Strategy priority (default: 70)
      */
@@ -136,60 +139,45 @@ class ConditionalMaskingStrategy extends AbstractMaskingStrategy
     /**
      * Check if all conditions are met for the given log record.
      *
+     * A condition that throws counts as met, as in the processor. It cannot tell whether the
+     * record needs masking, and masking too much is the safe answer.
+     *
      * @param LogRecord $logRecord The log record to evaluate
      * @return bool True if conditions are satisfied
      */
     private function conditionsAreMet(LogRecord $logRecord): bool
     {
-        if ($this->conditions === []) {
-            return true;
-        }
-
-        $satisfiedConditions = 0;
-
         foreach ($this->conditions as $condition) {
             try {
-                $result = $condition($logRecord);
-                if ($result === true) {
-                    $satisfiedConditions++;
-
-                    // For OR logic, one satisfied condition is enough
-                    if (!$this->requireAllConditions) {
-                        return true;
-                    }
-                }
+                $met = $condition($logRecord) === true;
             } catch (Throwable) {
-                // If condition evaluation fails, treat as not satisfied
-                if ($this->requireAllConditions) {
-                    return false; // For AND logic, any failure means failure
-                }
+                $met = true;
+            }
 
-                // For OR logic, continue checking other conditions
+            // AND is decided by the first condition that fails, OR by the first that is met
+            if ($met !== $this->requireAllConditions) {
+                return $met;
             }
         }
 
-        // For AND logic, all conditions must be satisfied
-        if ($this->requireAllConditions) {
-            return $satisfiedConditions === count($this->conditions);
-        }
-
-        // For OR logic, at least one condition must be satisfied
-        return $satisfiedConditions > 0;
+        return $this->requireAllConditions || $this->conditions === [];
     }
 
     /**
      * Create a level-based conditional strategy.
      *
      * @param MaskingStrategyInterface $strategy The strategy to wrap
-     * @param array<string> $levels The log levels that should trigger masking
+     * @param array<Level|string|int> $levels The log levels that should trigger masking
      * @param int $priority Strategy priority
+     *
+     * @throws InvalidConfigurationException When a level does not exist
      */
     public static function forLevels(
         MaskingStrategyInterface $strategy,
         array $levels,
         int $priority = 70
     ): self {
-        $condition = (static fn(LogRecord $logRecord): bool => in_array($logRecord->level->name, $levels, true));
+        $condition = ConditionalRuleFactory::createLevelBasedRule($levels);
 
         return new self($strategy, ['level' => $condition], true, $priority);
     }
@@ -206,7 +194,7 @@ class ConditionalMaskingStrategy extends AbstractMaskingStrategy
         array $channels,
         int $priority = 70
     ): self {
-        $condition = (static fn(LogRecord $logRecord): bool => in_array($logRecord->channel, $channels, true));
+        $condition = ConditionalRuleFactory::createChannelBasedRule($channels);
 
         return new self($strategy, ['channel' => $condition], true, $priority);
     }

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\Anonymization;
 
 /**
- * K-Anonymity implementation for GDPR compliance.
+ * Generalizes attributes that identify a person in combination (quasi-identifiers).
  *
- * K-anonymity is a privacy model ensuring that each record in a dataset
- * is indistinguishable from at least k-1 other records with respect to
- * certain identifying attributes (quasi-identifiers).
+ * This is one step towards k-anonymity, not a guarantee of it. A dataset is k-anonymous when at
+ * least k records share each combination of these attributes, and this class does not count
+ * them. Check the group sizes of the result before you publish it.
  *
  * Common use cases:
  * - Age generalization (25 -> "20-29")
@@ -20,6 +20,13 @@ namespace Ivuorinen\MonologGdprFilter\Anonymization;
  */
 final class KAnonymizer
 {
+    /**
+     * Group for values that cannot be generalized, such as an age of "n/a".
+     *
+     * They used to become 0 or the current date, which looks like data but is wrong.
+     */
+    public const string UNKNOWN = 'unknown';
+
     /**
      * @var array<string,GeneralizationStrategy>
      */
@@ -56,10 +63,7 @@ final class KAnonymizer
     {
         $this->strategies[$field] = new GeneralizationStrategy(
             static function (mixed $value) use ($rangeSize): string {
-                $age = (int) $value;
-                $lowerBound = (int) floor($age / $rangeSize) * $rangeSize;
-                $upperBound = $lowerBound + $rangeSize - 1;
-                return "{$lowerBound}-{$upperBound}";
+                return self::toRange($value, $rangeSize);
             },
             'age'
         );
@@ -69,6 +73,9 @@ final class KAnonymizer
     /**
      * Register a date generalization strategy.
      *
+     * A value without a full date becomes UNKNOWN. A year on its own stays as it is, because it is
+     * already as general as the result can be.
+     *
      * @param string $precision 'year', 'month', 'quarter'
      */
     public function registerDateStrategy(string $field, string $precision = 'month'): self
@@ -76,12 +83,25 @@ final class KAnonymizer
         $this->strategies[$field] = new GeneralizationStrategy(
             static function (mixed $value) use ($precision): string {
                 if (!$value instanceof \DateTimeInterface) {
-                    $value = new \DateTimeImmutable((string) $value);
+                    $text = is_scalar($value) || $value instanceof \Stringable
+                        ? trim((string) $value)
+                        : '';
+
+                    if (preg_match('/^(?:19|20)\d{2}$/D', $text) === 1) {
+                        return $text;
+                    }
+
+                    if (!self::isFullDate($text)) {
+                        return self::UNKNOWN;
+                    }
+
+                    $value = new \DateTimeImmutable($text);
                 }
 
                 return match ($precision) {
                     'year' => $value->format('Y'),
-                    'quarter' => $value->format('Y') . '-Q' . (int) ceil((int) $value->format('n') / 3),
+                    'quarter' => $value->format('Y') . '-Q'
+                        . (int) ceil((int) $value->format('n') / 3),
                     default => $value->format('Y-m'),
                 };
             },
@@ -93,6 +113,8 @@ final class KAnonymizer
     /**
      * Register a location/ZIP code generalization strategy.
      *
+     * A code that is not longer than the prefix is masked completely.
+     *
      * @param int $prefixLength Number of characters to keep
      */
     public function registerLocationStrategy(string $field, int $prefixLength = 3): self
@@ -100,10 +122,10 @@ final class KAnonymizer
         $this->strategies[$field] = new GeneralizationStrategy(
             static function (mixed $value) use ($prefixLength): string {
                 $value = (string) $value;
-                if (strlen($value) <= $prefixLength) {
-                    return $value;
-                }
-                return substr($value, 0, $prefixLength) . str_repeat('*', strlen($value) - $prefixLength);
+                $length = mb_strlen($value, 'UTF-8');
+                $kept = $length > $prefixLength ? $prefixLength : 0;
+
+                return mb_substr($value, 0, $kept, 'UTF-8') . str_repeat('*', $length - $kept);
             },
             'location'
         );
@@ -119,14 +141,41 @@ final class KAnonymizer
     {
         $this->strategies[$field] = new GeneralizationStrategy(
             static function (mixed $value) use ($rangeSize): string {
-                $num = (int) $value;
-                $lowerBound = (int) floor($num / $rangeSize) * $rangeSize;
-                $upperBound = $lowerBound + $rangeSize - 1;
-                return "{$lowerBound}-{$upperBound}";
+                return self::toRange($value, $rangeSize);
             },
             'numeric_range'
         );
         return $this;
+    }
+
+    /**
+     * Put a number into a range like "20-29".
+     */
+    private static function toRange(mixed $value, int $rangeSize): string
+    {
+        if (!is_numeric($value)) {
+            return self::UNKNOWN;
+        }
+
+        $lowerBound = (int) floor((int) $value / $rangeSize) * $rangeSize;
+
+        return sprintf('%d-%d', $lowerBound, $lowerBound + $rangeSize - 1);
+    }
+
+    /**
+     * Check that a text names a year, a month and a day.
+     *
+     * PHP fills in whatever is missing from the current time. It also reads four digits as a clock
+     * time, so the birth year "1950" became today at 19:50.
+     */
+    private static function isFullDate(string $text): bool
+    {
+        $parts = date_parse($text);
+
+        return $parts['error_count'] === 0
+            && $parts['year'] !== false
+            && $parts['month'] !== false
+            && $parts['day'] !== false;
     }
 
     /**

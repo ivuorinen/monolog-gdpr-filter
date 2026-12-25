@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -42,7 +42,10 @@ final class GdprProcessorConditionalRulesTest extends TestCase
 
         // Audit log should contain conditional_skip entry
         $this->assertNotEmpty($auditLog);
-        $skipEntry = array_filter($auditLog, fn(array $entry): bool => $entry['path'] === 'conditional_skip');
+        $skipEntry = array_filter(
+            $auditLog,
+            fn(array $entry): bool => $entry['path'] === 'conditional_skip'
+        );
         $this->assertNotEmpty($skipEntry);
     }
 
@@ -61,7 +64,7 @@ final class GdprProcessorConditionalRulesTest extends TestCase
             dataTypeMasks: [],
             conditionalRules: [
                 'error_rule' => function (): never {
-                    throw new RuleExecutionException('Rule failed');
+                    throw new GdprProcessorException('Rule failed');
                 },
             ]
         );
@@ -75,7 +78,10 @@ final class GdprProcessorConditionalRulesTest extends TestCase
 
         // Audit log should contain conditional_error entry
         $this->assertNotEmpty($auditLog);
-        $errorEntry = array_filter($auditLog, fn(array $entry): bool => $entry['path'] === 'conditional_error');
+        $errorEntry = array_filter(
+            $auditLog,
+            fn(array $entry): bool => $entry['path'] === 'conditional_error'
+        );
         $this->assertNotEmpty($errorEntry);
 
         // Check that error message was sanitized
@@ -123,7 +129,7 @@ final class GdprProcessorConditionalRulesTest extends TestCase
             dataTypeMasks: [],
             conditionalRules: [
                 'sensitive_error' => function (): never {
-                    throw new RuleExecutionException('Error with password=secret123 in message');
+                    throw new GdprProcessorException('Error with password=secret123 in message');
                 },
             ]
         );
@@ -132,7 +138,10 @@ final class GdprProcessorConditionalRulesTest extends TestCase
         $processor($record);
 
         // Check that error message was sanitized (password should be masked)
-        $errorEntry = array_filter($auditLog, fn(array $entry): bool => $entry['path'] === 'conditional_error');
+        $errorEntry = array_filter(
+            $auditLog,
+            fn(array $entry): bool => $entry['path'] === 'conditional_error'
+        );
         $this->assertNotEmpty($errorEntry);
 
         $errorEntry = reset($errorEntry);

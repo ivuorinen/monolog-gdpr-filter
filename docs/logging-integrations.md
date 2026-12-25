@@ -269,22 +269,33 @@ $logger->error('Payment failed', [
 
 ### Sentry Breadcrumbs
 
+Monolog runs the processor that was added **last** first. Add the breadcrumb processor before the GDPR
+processor, otherwise Sentry receives the original data:
+
 ```php
 <?php
 
+use Monolog\LogRecord;
 use Sentry\Breadcrumb;
 
-// Add breadcrumb processor that respects GDPR
-$logger->pushProcessor(function ($record) {
+$logger = new Logger('app');
+$logger->pushHandler($handler);
+
+// Runs second and receives the masked record
+$logger->pushProcessor(function (LogRecord $record): LogRecord {
     \Sentry\addBreadcrumb(new Breadcrumb(
         Breadcrumb::LEVEL_INFO,
         Breadcrumb::TYPE_DEFAULT,
-        $record['channel'],
-        $record['message'],  // Already masked by GDPR processor
-        $record['context']   // Already masked
+        $record->channel,
+        $record->message,
+        $record->context
     ));
+
     return $record;
 });
+
+// Runs first
+$logger->pushProcessor(new GdprProcessor(DefaultPatterns::get()));
 ```
 
 ## Papertrail
@@ -546,15 +557,21 @@ Fluent Bit configuration:
 
 ### 1. Always Process Before Sending
 
-Ensure the GDPR processor runs before logs leave your application:
+Processors run before handlers, and the processor that was added last runs first. Choose the position
+of the GDPR processor by what the other processors do:
+
+- A processor that **sends** data somewhere must run after it. Add it before the GDPR processor.
+- A processor that **adds** personal data, such as `WebProcessor`, must run before it. Add it after the
+  GDPR processor.
 
 ```php
 <?php
 
-// Correct order: GDPR processor added AFTER handlers
 $logger = new Logger('app');
 $logger->pushHandler($externalHandler);
-$logger->pushProcessor(new GdprProcessor($patterns));  // Runs before handlers
+$logger->pushProcessor($breadcrumbProcessor);           // Runs third, sends masked data
+$logger->pushProcessor(new GdprProcessor($patterns));   // Runs second
+$logger->pushProcessor(new WebProcessor());             // Runs first, its data is masked
 ```
 
 ### 2. Add Compliance Metadata

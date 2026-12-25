@@ -268,7 +268,7 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyValidateWithValidStringConfig(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $this->assertTrue($strategy->validate());
@@ -278,7 +278,9 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyValidateWithFieldMaskConfig(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(MaskConstants::MASK_EMAIL_PATTERN),
+            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(
+                TestConstants::MASK_EMAIL_PATTERN
+            ),
             TestConstants::FIELD_USER_SSN => FieldMaskConfig::remove(),
         ]);
 
@@ -291,7 +293,7 @@ final class StrategyEdgeCasesTest extends TestCase
         $strategy = new FieldPathMaskingStrategy([
             TestConstants::FIELD_USER_DATA => FieldMaskConfig::regexMask(
                 TestConstants::PATTERN_DIGITS,
-                MaskConstants::MASK_BRACKETS
+                TestConstants::MASK_MASKED_BRACKETS
             ),
         ]);
 
@@ -353,7 +355,7 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyShouldApplyReturnsFalseForMissingPath(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $this->assertFalse($strategy->shouldApply('value', 'other.path', $this->logRecord));
@@ -366,8 +368,12 @@ final class StrategyEdgeCasesTest extends TestCase
             TestConstants::PATH_USER_WILDCARD => MaskConstants::MASK_GENERIC,
         ]);
 
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $this->logRecord));
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $this->logRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $this->logRecord)
+        );
     }
 
     #[Test]
@@ -392,7 +398,11 @@ final class StrategyEdgeCasesTest extends TestCase
             ),
         ]);
 
-        $result = $strategy->mask('SSN: 123-45-6789', TestConstants::FIELD_USER_SSN, $this->logRecord);
+        $result = $strategy->mask(
+            'SSN: 123-45-6789',
+            TestConstants::FIELD_USER_SSN,
+            $this->logRecord
+        );
 
         $this->assertSame(TestConstants::EXPECTED_SSN_MASKED, $result);
     }
@@ -414,7 +424,7 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyMaskReturnsValueWhenNoConfigMatch(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $result = $strategy->mask('original', 'other.field', $this->logRecord);
@@ -426,7 +436,7 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyGetNameReturnsCorrectFormat(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
             'user.phone' => MaskConstants::MASK_PHONE,
         ]);
 
@@ -439,7 +449,9 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyGetConfigurationReturnsAllSettings(): void
     {
         $config = [
-            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS),
+            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(
+                TestConstants::MASK_EMAIL_BRACKETS
+            ),
         ];
         $strategy = new FieldPathMaskingStrategy($config);
 

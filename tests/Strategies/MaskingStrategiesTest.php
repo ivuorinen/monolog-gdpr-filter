@@ -49,7 +49,13 @@ class MaskingStrategiesTest extends TestCase
             TestConstants::FIELD_MESSAGE,
             $logRecord
         ));
-        $this->assertFalse($strategy->shouldApply('No sensitive data here', TestConstants::FIELD_MESSAGE, $logRecord));
+        $this->assertFalse(
+            $strategy->shouldApply(
+                'No sensitive data here',
+                TestConstants::FIELD_MESSAGE,
+                $logRecord
+            )
+        );
 
         // Test masking
         $masked = $strategy->mask(
@@ -103,17 +109,29 @@ class MaskingStrategiesTest extends TestCase
 
         // Should apply to included paths
         $this->assertTrue(
-            $strategy->shouldApply(TestConstants::DATA_TEST_DATA, TestConstants::FIELD_USER_EMAIL, $logRecord)
+            $strategy->shouldApply(
+                TestConstants::DATA_TEST_DATA,
+                TestConstants::FIELD_USER_EMAIL,
+                $logRecord
+            )
         );
 
         // Should not apply to excluded paths
         $this->assertFalse(
-            $strategy->shouldApply(TestConstants::DATA_TEST_DATA, TestConstants::FIELD_USER_PUBLIC, $logRecord)
+            $strategy->shouldApply(
+                TestConstants::DATA_TEST_DATA,
+                TestConstants::FIELD_USER_PUBLIC,
+                $logRecord
+            )
         );
 
         // Should not apply to non-included paths
         $this->assertFalse(
-            $strategy->shouldApply(TestConstants::DATA_TEST_DATA, TestConstants::FIELD_SYSTEM_LOG, $logRecord)
+            $strategy->shouldApply(
+                TestConstants::DATA_TEST_DATA,
+                TestConstants::FIELD_SYSTEM_LOG,
+                $logRecord
+            )
         );
     }
 
@@ -122,7 +140,10 @@ class MaskingStrategiesTest extends TestCase
         $configs = [
             TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL,
             TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
-            TestConstants::FIELD_USER_NAME => FieldMaskConfig::regexMask('/\w+/', MaskConstants::MASK_GENERIC),
+            TestConstants::FIELD_USER_NAME => FieldMaskConfig::regexMask(
+                '/\w+/',
+                MaskConstants::MASK_GENERIC
+            ),
         ];
 
         $strategy = new FieldPathMaskingStrategy($configs);
@@ -141,7 +162,11 @@ class MaskingStrategiesTest extends TestCase
         $this->assertFalse($strategy->shouldApply('some value', 'other.field', $logRecord));
 
         // Test static replacement
-        $masked = $strategy->mask(TestConstants::EMAIL_JOHN, TestConstants::FIELD_USER_EMAIL, $logRecord);
+        $masked = $strategy->mask(
+            TestConstants::EMAIL_JOHN,
+            TestConstants::FIELD_USER_EMAIL,
+            $logRecord
+        );
         $this->assertEquals(MaskConstants::MASK_EMAIL, $masked);
 
         // Test removal (returns null)
@@ -149,7 +174,11 @@ class MaskingStrategiesTest extends TestCase
         $this->assertNull($masked);
 
         // Test regex replacement
-        $masked = $strategy->mask(TestConstants::NAME_FULL, TestConstants::FIELD_USER_NAME, $logRecord);
+        $masked = $strategy->mask(
+            TestConstants::NAME_FULL,
+            TestConstants::FIELD_USER_NAME,
+            $logRecord
+        );
         $this->assertEquals('*** ***', $masked);
 
         // Test validation
@@ -158,17 +187,27 @@ class MaskingStrategiesTest extends TestCase
 
     public function testFieldPathMaskingStrategyWithWildcards(): void
     {
-        $strategy = new FieldPathMaskingStrategy([TestConstants::PATH_USER_WILDCARD => MaskConstants::MASK_MASKED]);
+        $strategy = new FieldPathMaskingStrategy([
+            TestConstants::PATH_USER_WILDCARD => MaskConstants::MASK_MASKED,
+        ]);
         $logRecord = $this->createLogRecord();
 
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $logRecord));
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $logRecord));
-        $this->assertFalse($strategy->shouldApply('value', TestConstants::FIELD_SYSTEM_LOG, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $logRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $logRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('value', TestConstants::FIELD_SYSTEM_LOG, $logRecord)
+        );
     }
 
     public function testConditionalMaskingStrategy(): void
     {
-        $baseStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED]);
+        $baseStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED,
+        ]);
         $conditions = [
             'level' => fn(LogRecord $r): bool => $r->level === Level::Error,
             'channel' => fn(LogRecord $r): bool => $r->channel === TestConstants::CHANNEL_SECURITY,
@@ -177,7 +216,10 @@ class MaskingStrategiesTest extends TestCase
         $strategy = new ConditionalMaskingStrategy($baseStrategy, $conditions);
 
         // Test name
-        $this->assertStringContainsString('Conditional Masking (2 conditions, AND logic)', $strategy->getName());
+        $this->assertStringContainsString(
+            'Conditional Masking (2 conditions, AND logic)',
+            $strategy->getName()
+        );
         $this->assertSame(70, $strategy->getPriority());
 
         // Test conditions not met
@@ -207,7 +249,11 @@ class MaskingStrategiesTest extends TestCase
         ));
 
         // Test masking when conditions are met
-        $masked = $strategy->mask(TestConstants::DATA_TEST_DATA, TestConstants::FIELD_MESSAGE, $logRecord);
+        $masked = $strategy->mask(
+            TestConstants::DATA_TEST_DATA,
+            TestConstants::FIELD_MESSAGE,
+            $logRecord
+        );
         $this->assertEquals('***MASKED*** data', $masked);
 
         // Test validation
@@ -216,14 +262,29 @@ class MaskingStrategiesTest extends TestCase
 
     public function testConditionalMaskingStrategyFactoryMethods(): void
     {
-        $baseStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED]);
+        $baseStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => MaskConstants::MASK_MASKED,
+        ]);
 
         // Test forLevels
-        $levelStrategy = ConditionalMaskingStrategy::forLevels($baseStrategy, ['Error', 'Critical']);
+        $levelStrategy = ConditionalMaskingStrategy::forLevels(
+            $baseStrategy,
+            ['Error', 'Critical']
+        );
         $this->assertInstanceOf(ConditionalMaskingStrategy::class, $levelStrategy);
 
-        $errorRecord = $this->createLogRecord(TestConstants::DATA_TEST, [], Level::Error, TestConstants::CHANNEL_TEST);
-        $infoRecord = $this->createLogRecord(TestConstants::DATA_TEST, [], Level::Info, TestConstants::CHANNEL_TEST);
+        $errorRecord = $this->createLogRecord(
+            TestConstants::DATA_TEST,
+            [],
+            Level::Error,
+            TestConstants::CHANNEL_TEST
+        );
+        $infoRecord = $this->createLogRecord(
+            TestConstants::DATA_TEST,
+            [],
+            Level::Info,
+            TestConstants::CHANNEL_TEST
+        );
         $this->assertTrue($levelStrategy->shouldApply(
             TestConstants::DATA_TEST,
             TestConstants::FIELD_MESSAGE,
@@ -246,7 +307,12 @@ class MaskingStrategiesTest extends TestCase
             Level::Error,
             TestConstants::CHANNEL_SECURITY
         );
-        $generalRecord = $this->createLogRecord(TestConstants::DATA_TEST, [], Level::Error, 'general');
+        $generalRecord = $this->createLogRecord(
+            TestConstants::DATA_TEST,
+            [],
+            Level::Error,
+            'general'
+        );
         $this->assertTrue($channelStrategy->shouldApply(
             TestConstants::DATA_TEST,
             TestConstants::FIELD_MESSAGE,
@@ -259,7 +325,10 @@ class MaskingStrategiesTest extends TestCase
         ));
 
         // Test forContext
-        $contextStrategy = ConditionalMaskingStrategy::forContext($baseStrategy, ['sensitive' => true]);
+        $contextStrategy = ConditionalMaskingStrategy::forContext(
+            $baseStrategy,
+            ['sensitive' => true]
+        );
         $sensitiveRecord = $this->createLogRecord(TestConstants::DATA_TEST, ['sensitive' => true]);
         $normalRecord = $this->createLogRecord(TestConstants::DATA_TEST, ['sensitive' => false]);
         $this->assertTrue($contextStrategy->shouldApply(
@@ -290,10 +359,13 @@ class MaskingStrategiesTest extends TestCase
         $this->assertSame(40, $strategy->getPriority());
 
         // Test shouldApply
-        $this->assertTrue($strategy->shouldApply('string value', TestConstants::FIELD_GENERIC, $logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('string value', TestConstants::FIELD_GENERIC, $logRecord)
+        );
         $this->assertTrue($strategy->shouldApply(123, TestConstants::FIELD_GENERIC, $logRecord));
         $this->assertTrue($strategy->shouldApply(true, TestConstants::FIELD_GENERIC, $logRecord));
-        $this->assertFalse($strategy->shouldApply([], TestConstants::FIELD_GENERIC, $logRecord)); // No mask for arrays
+        // No mask for arrays
+        $this->assertFalse($strategy->shouldApply([], TestConstants::FIELD_GENERIC, $logRecord));
 
         // Test masking
         $this->assertEquals(
@@ -320,9 +392,13 @@ class MaskingStrategiesTest extends TestCase
         $this->assertTrue($sensitiveStrategy->validate());
 
         $logRecord = $this->createLogRecord();
-        $this->assertTrue($sensitiveStrategy->shouldApply('string', TestConstants::FIELD_GENERIC, $logRecord));
+        $this->assertTrue(
+            $sensitiveStrategy->shouldApply('string', TestConstants::FIELD_GENERIC, $logRecord)
+        );
         // Integers not considered sensitive
-        $this->assertFalse($sensitiveStrategy->shouldApply(123, TestConstants::FIELD_GENERIC, $logRecord));
+        $this->assertFalse(
+            $sensitiveStrategy->shouldApply(123, TestConstants::FIELD_GENERIC, $logRecord)
+        );
     }
 
     public function testAbstractMaskingStrategyUtilities(): void
@@ -405,7 +481,11 @@ class MaskingStrategiesTest extends TestCase
             $strategy->testPreserveValueType('original', TestConstants::DATA_MASKED)
         );
         $this->assertEquals(123, $strategy->testPreserveValueType(456, '123'));
-        $this->assertEqualsWithDelta(12.5, $strategy->testPreserveValueType(45.6, '12.5'), PHP_FLOAT_EPSILON);
+        $this->assertEqualsWithDelta(
+            12.5,
+            $strategy->testPreserveValueType(45.6, '12.5'),
+            PHP_FLOAT_EPSILON
+        );
         $this->assertTrue($strategy->testPreserveValueType(false, 'true'));
     }
 
@@ -431,11 +511,19 @@ class MaskingStrategiesTest extends TestCase
         $this->assertEquals('masked1 test2', $result); // Only first strategy applied
 
         // Test hasApplicableStrategy
-        $this->assertTrue($manager->hasApplicableStrategy('test1', TestConstants::FIELD_MESSAGE, $logRecord));
-        $this->assertFalse($manager->hasApplicableStrategy('no match', TestConstants::FIELD_MESSAGE, $logRecord));
+        $this->assertTrue(
+            $manager->hasApplicableStrategy('test1', TestConstants::FIELD_MESSAGE, $logRecord)
+        );
+        $this->assertFalse(
+            $manager->hasApplicableStrategy('no match', TestConstants::FIELD_MESSAGE, $logRecord)
+        );
 
         // Test getApplicableStrategies
-        $applicable = $manager->getApplicableStrategies('test1 test2', TestConstants::FIELD_MESSAGE, $logRecord);
+        $applicable = $manager->getApplicableStrategies(
+            'test1 test2',
+            TestConstants::FIELD_MESSAGE,
+            $logRecord
+        );
         $this->assertCount(2, $applicable); // Both strategies would match
 
         // Test removeStrategy
@@ -466,7 +554,7 @@ class MaskingStrategiesTest extends TestCase
 
         $stats = $manager->getStatistics();
 
-        $this->assertEquals(2, $stats['total_strategies']);
+        $this->assertSame(2, $stats['total_strategies']);
         $this->assertArrayHasKey('RegexMaskingStrategy', $stats['strategy_types']);
         $this->assertArrayHasKey('DataTypeMaskingStrategy', $stats['strategy_types']);
         $this->assertArrayHasKey('90-100 (Critical)', $stats['priority_distribution']);
@@ -477,7 +565,9 @@ class MaskingStrategiesTest extends TestCase
     public function testStrategyManagerValidation(): void
     {
         $manager = new StrategyManager();
-        $validStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => TestConstants::DATA_MASKED]);
+        $validStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => TestConstants::DATA_MASKED,
+        ]);
 
         // Test adding valid strategy
         $manager->addStrategy($validStrategy);
@@ -547,7 +637,8 @@ class MaskingStrategiesTest extends TestCase
     {
         // Test that invalid patterns are caught during construction
         $this->expectException(InvalidRegexPatternException::class);
-        $strategy = new RegexMaskingStrategy(['/[/' => 'invalid']); // Invalid pattern should throw exception
+        // Invalid pattern should throw exception
+        $strategy = new RegexMaskingStrategy(['/[/' => 'invalid']);
         unset($strategy); // Satisfy SonarQube - this line won't be reached if exception is thrown
         $this->fail(TestConstants::ERROR_EXCEPTION_NOT_THROWN);
     }

@@ -1,64 +1,40 @@
 {
-  "$schema": "https://getcomposer.org/schema.json",
   "name": "ivuorinen/monolog-gdpr-filter",
   "description": "Monolog processor for GDPR masking with regex and dot-notation paths",
   "license": "MIT",
   "type": "library",
-  "scripts": {
-    "lint": [
-      "@lint:tool:ec",
-      "@lint:tool:psalm",
-      "@lint:tool:phpstan",
-      "@lint:tool:phpcs",
-      "@lint:tool:md"
-    ],
-    "lint:fix": [
-      "@lint:tool:rector",
-      "@lint:tool:psalm:fix",
-      "@lint:tool:phpcbf",
-      "@lint:tool:md:fix",
-      "@lint:tool:ec:fix"
-    ],
-    "test": "./vendor/bin/phpunit --coverage-text",
-    "test:coverage": "./vendor/bin/phpunit --coverage-text --coverage-html=coverage",
-    "test:ci": "./vendor/bin/phpunit --teamcity --coverage-clover=coverage.xml",
-    "lint:tool:ec": "./vendor/bin/ec *.md *.json *.yml *.yaml *.xml *.php",
-    "lint:tool:ec:fix": "./vendor/bin/ec *.md *.json *.yml *.yaml *.xml *.php --fix",
-    "lint:tool:phpcs": "./vendor/bin/phpcs src/ tests/ examples/ config/ rector.php --warning-severity=0",
-    "lint:tool:phpcbf": "./vendor/bin/phpcbf src/ tests/ examples/ config/ rector.php || [ $? -eq 2 ]",
-    "lint:tool:phpstan": "./vendor/bin/phpstan analyse --memory-limit=1G",
-    "lint:tool:psalm": "./vendor/bin/psalm --show-info=true",
-    "lint:tool:psalm:fix": "./vendor/bin/psalm --alter --issues=MissingReturnType,MissingParamType,MissingClosureReturnType",
-    "lint:tool:rector": "./vendor/bin/rector",
-    "lint:tool:md:fix": "npx -y markdownlint-cli -f '**/*.md'",
-    "lint:tool:md": "npx -y markdownlint-cli '**/*.md'"
-  },
   "require": {
     "php": "^8.4",
-    "monolog/monolog": "^3.0",
-    "adbario/php-dot-notation": "^3.3"
+    "ext-filter": "*",
+    "ext-mbstring": "*",
+    "adbario/php-dot-notation": "^3.3",
+    "monolog/monolog": "^3.0"
   },
   "require-dev": {
+    "ext-tokenizer": "*",
     "armin/editorconfig-cli": "^2.1",
     "ergebnis/composer-normalize": "^2.47",
-    "guuzen/psalm-enum-plugin": "^1.1",
     "illuminate/console": "^12.0 || ^13.0",
     "illuminate/contracts": "^12.0 || ^13.0",
     "illuminate/http": "^12.0 || ^13.0",
+    "illuminate/support": "^12.0 || ^13.0",
     "orklah/psalm-strict-equality": "^3.1",
-    "phpunit/phpunit": "^13",
-    "psalm/plugin-phpunit": "^0.22.0",
+    "phpstan/phpstan": "^2.2",
+    "phpunit/phpunit": "^13.5",
+    "psalm/plugin-phpunit": "^1.3",
     "rector/rector": "^2.1",
     "squizlabs/php_codesniffer": "^4.0",
-    "vimeo/psalm": "^6.13"
+    "vimeo/psalm": "^7.0"
   },
+  "suggest": {
+    "laravel/framework": "Needed for the service provider, middleware, facade and commands in src/Laravel (^12.0 || ^13.0)"
+  },
+  "minimum-stability": "dev",
+  "prefer-stable": true,
   "autoload": {
     "psr-4": {
       "Ivuorinen\\MonologGdprFilter\\": "src/"
-    },
-    "files": [
-      "stubs/laravel-helpers.php"
-    ]
+    }
   },
   "autoload-dev": {
     "psr-4": {
@@ -71,6 +47,50 @@
     },
     "sort-packages": true
   },
-  "minimum-stability": "dev",
-  "prefer-stable": true
+  "extra": {
+    "laravel": {
+      "aliases": {
+        "Gdpr": "Ivuorinen\\MonologGdprFilter\\Laravel\\Facades\\Gdpr"
+      },
+      "providers": [
+        "Ivuorinen\\MonologGdprFilter\\Laravel\\GdprServiceProvider"
+      ]
+    }
+  },
+  "scripts": {
+    "lint": [
+      "@lint:tool:composer",
+      "@lint:tool:ec",
+      "@lint:tool:psalm",
+      "@lint:tool:phpstan",
+      "@lint:tool:phpcs",
+      "@lint:tool:constants",
+      "@lint:tool:md"
+    ],
+    "lint:fix": [
+      "@lint:tool:composer:fix",
+      "@lint:tool:rector",
+      "@lint:tool:psalm:fix",
+      "@lint:tool:phpcbf",
+      "@lint:tool:md:fix",
+      "@lint:tool:ec:fix"
+    ],
+    "lint:tool:composer": "@composer normalize --dry-run",
+    "lint:tool:composer:fix": "@composer normalize",
+    "lint:tool:constants": "@php check_for_constants.php",
+    "lint:tool:ec": "./vendor/bin/ec *.md *.json *.yml *.yaml *.xml *.php",
+    "lint:tool:ec:fix": "./vendor/bin/ec *.md *.json *.yml *.yaml *.xml *.php --fix",
+    "lint:tool:md": "npx -y markdownlint-cli@0.50.1 '**/*.md'",
+    "lint:tool:md:fix": "npx -y markdownlint-cli@0.50.1 -f '**/*.md'",
+    "lint:tool:phpcbf": "./vendor/bin/phpcbf src/ tests/ examples/ config/ rector.php || [ $? -eq 2 ]",
+    "lint:tool:phpcs": "./vendor/bin/phpcs src/ tests/ examples/ config/ rector.php --warning-severity=0",
+    "lint:tool:phpstan": "./vendor/bin/phpstan analyse --memory-limit=1G",
+    "lint:tool:psalm": "./vendor/bin/psalm --show-info=true",
+    "lint:tool:psalm:fix": "./vendor/bin/psalm --alter --issues=MissingReturnType,MissingParamType,MissingClosureReturnType",
+    "lint:tool:rector": "./vendor/bin/rector",
+    "test": "./vendor/bin/phpunit --coverage-text",
+    "test:ci": "./vendor/bin/phpunit --teamcity --coverage-clover=coverage.xml",
+    "test:coverage": "./vendor/bin/phpunit --coverage-text --coverage-html=coverage"
+  },
+  "$schema": "https://getcomposer.org/schema.json"
 }

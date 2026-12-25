@@ -17,11 +17,11 @@ use PHPUnit\Framework\TestCase;
  *
  * @api
  */
-#[CoversClass(className: GdprProcessor::class)]
-#[CoversClass(className: ContextProcessor::class)]
-#[CoversMethod(className: GdprProcessor::class, methodName: '__invoke')]
-#[CoversMethod(className: ContextProcessor::class, methodName: 'maskValue')]
-#[CoversMethod(className: ContextProcessor::class, methodName: 'logAudit')]
+#[CoversClass(GdprProcessor::class)]
+#[CoversClass(ContextProcessor::class)]
+#[CoversMethod(GdprProcessor::class, '__invoke')]
+#[CoversMethod(ContextProcessor::class, 'maskValue')]
+#[CoversMethod(ContextProcessor::class, 'logAudit')]
 class GdprProcessorMethodsTest extends TestCase
 {
     use TestHelpers;
@@ -48,7 +48,10 @@ class GdprProcessorMethodsTest extends TestCase
         $record = $this->createLogRecord(context: $context);
         $result = $processor($record);
 
-        $this->assertSame('bar@example.com', $result->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            'bar@example.com',
+            $result->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame('MASKED', $result->context['user']['card']);
         $this->assertArrayNotHasKey('ssn', $result->context['user']);
     }

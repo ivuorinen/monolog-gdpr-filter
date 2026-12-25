@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests;
 
-use Ivuorinen\MonologGdprFilter\MaskConstants;
-
 /**
  * Constants for test data values.
  *
@@ -19,7 +17,6 @@ final class TestConstants
     public const string EMAIL_USER = 'user@example.com';
     public const string EMAIL_TEST = 'test@example.com';
     public const string EMAIL_ADMIN = 'admin@example.com';
-    public const string EMAIL_JANE_DOE = 'jane.doe@example.com';
 
     // Social Security Numbers
     public const string SSN_US = '123-45-6789';
@@ -39,7 +36,6 @@ final class TestConstants
 
     // IP Addresses (RFC 5737 documentation ranges - safe for test use)
     public const string IP_ADDRESS = '192.0.2.100';
-    public const string IP_ADDRESS_ALT = '192.0.2.1';
     public const string IP_ADDRESS_PUBLIC = '198.51.100.1';
 
     // Names
@@ -58,39 +54,24 @@ final class TestConstants
 
     // MAC Addresses
     public const string MAC_ADDRESS = '00:1B:44:11:3A:B7';
-    public const string MAC_ADDRESS_ALT = 'A1:B2:C3:D4:E5:F6';
 
     // URLs and Domains
     public const string DOMAIN = 'example.com';
-    public const string URL_HTTP = 'http://example.com';
-    public const string URL_HTTPS = 'https://example.com';
 
     // User IDs and Numbers
-    public const int USER_ID = 12345;
-    public const int USER_ID_ALT = 67890;
     public const string SESSION_ID = 'sess_abc123def456';
 
     // Sensitive field values (for testing masking - not real credentials)
     public const string CREDENTIAL_VALUE = 'example_value_for_testing';
     public const string API_KEY = 'test_1234567890abcdef';
-    public const string API_KEY_TEST = 'api_key_test_placeholder';
     public const string BEARER_TOKEN = 'bearer_token_placeholder';
 
     // Identity Documents
     public const string PASSPORT = 'A123456';
     public const string DOB = '1990-12-31';
 
-    // Credit Card Formatted
-    public const string CC_FORMATTED = '1234-5678-9012-3456';
-
-    // Amounts and Numbers
-    public const float AMOUNT_CURRENCY = 99.99;
-    public const float AMOUNT_LARGE = 1234.56;
-    public const int CVV = 123;
-
     // Messages
     public const string MESSAGE_DEFAULT = 'Test message';
-    public const string MESSAGE_SENSITIVE = 'Sensitive data detected';
     public const string MESSAGE_ERROR = 'Error occurred';
     public const string MESSAGE_BASE = 'Base message';
     public const string MESSAGE_WITH_EMAIL = 'Message with test@example.com';
@@ -124,7 +105,8 @@ final class TestConstants
 
     // Template Messages
     public const string TEMPLATE_ENV_VALUE_RESULT = "Environment value '%s' should result in ";
-    public const string TEMPLATE_ENV_VALUE_RESULT_FULL = "Environment value '%s' should result in %s";
+    public const string TEMPLATE_ENV_VALUE_RESULT_FULL =
+        "Environment value '%s' should result in %s";
 
     // Channels
     public const string CHANNEL_TEST = 'test';
@@ -145,7 +127,8 @@ final class TestConstants
     public const string PATTERN_TEST = '/test/';
     public const string PATTERN_DIGITS = '/\d+/';
     public const string PATTERN_SECRET = '/secret/';
-    public const string PATTERN_EMAIL_FULL = '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/';
+    public const string PATTERN_EMAIL_FULL =
+        '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/';
     public const string PATTERN_RECURSIVE = '/(?R)/';
     public const string PATTERN_NAMED_RECURSION = '/(?P>name)/';
     public const string PATTERN_SSN_FORMAT = '/\d{3}-\d{2}-\d{4}/';
@@ -180,7 +163,7 @@ final class TestConstants
     public const string EMAIL_JOHN = 'john@example.com';
 
     // Mask placeholders used in tests (bracketed format)
-    public const string MASK_REDACTED_BRACKETS = MaskConstants::MASK_REDACTED_BRACKETS;
+    public const string MASK_REDACTED_BRACKETS = '[REDACTED]';
     public const string MASK_MASKED_BRACKETS = '[MASKED]';
     public const string MASK_SECRET_BRACKETS = '[SECRET]';
     public const string MASK_SSN_BRACKETS = '[SSN]';
@@ -189,6 +172,8 @@ final class TestConstants
     public const string MASK_INT_BRACKETS = '[INT]';
     public const string MASK_ALWAYS_THIS = '[ALWAYS_THIS]';
     public const string MASK_REDACTED_PLAIN = 'REDACTED';
+    public const string MASK_SSN_PATTERN = '***-**-****';
+    public const string MASK_EMAIL_PATTERN = '***@***.***';
 
     // Test values
     public const string VALUE_TEST = 'test value';
@@ -211,8 +196,6 @@ final class TestConstants
 
     /**
      * Prevent instantiation.
-     *
-     * @psalm-suppress UnusedConstructor
      */
     private function __construct()
     {

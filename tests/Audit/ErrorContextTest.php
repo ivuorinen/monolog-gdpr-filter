@@ -7,6 +7,7 @@ namespace Tests\Audit;
 use Exception;
 use InvalidArgumentException;
 use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\TestConstants;
@@ -35,6 +36,16 @@ final class ErrorContextTest extends TestCase
         $this->assertSame('/path/to/file.php', $context->file);
         $this->assertSame(123, $context->line);
         $this->assertSame(['key' => 'value'], $context->metadata);
+    }
+
+    public function testFromThrowableSanitizesTheMessage(): void
+    {
+        $exception = new RuntimeException('db password=hunter2');
+
+        $this->assertSame(
+            'db password=[REDACTED]',
+            ErrorContext::fromThrowable($exception)->message
+        );
     }
 
     public function testFromThrowable(): void
@@ -190,5 +201,36 @@ final class ErrorContextTest extends TestCase
 
         $this->assertSame(RuntimeException::class, $context->errorType);
         $this->assertStringContainsString('Outer error', $context->message);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function credentialNotationProvider(): array
+    {
+        return [
+            'JSON' => ['{"' . TestConstants::CONTEXT_PASSWORD . '":"hunter2"}'],
+            'JSON with spaces' => ['{"api_key" : "hunter2 and more"}'],
+            'JSON inside JSON' => ['{\"token\":\"hunter2\"}'],
+            'escaped quote' => ['{"' . TestConstants::CONTEXT_PASSWORD . '":"a\"hunter2"}'],
+            'var_export' => ["'secret' => 'hunter2',"],
+            'URL encoded' => ['password%3Dhunter2'],
+            'quoted value' => ['password="my hunter2"'],
+            'space before separator' => ['token = hunter2'],
+            'secret key' => ['{"secret_key":"hunter2"}'],
+            'private key' => ['private-key: hunter2'],
+            'SQL quotes' => ["EXEC('OPEN KEY WITH PASSWORD=''hunter2''')"],
+            'CSV quotes' => ['password=""hunter2""'],
+            'text after a quote' => ['password="a"hunter2'],
+        ];
+    }
+
+    #[DataProvider('credentialNotationProvider')]
+    public function testCredentialsAreRemovedInEveryNotation(string $message): void
+    {
+        $sanitized = ErrorContext::create('error', $message)->message;
+
+        $this->assertStringNotContainsString('hunter2', $sanitized);
+        $this->assertStringContainsString(TestConstants::MASK_REDACTED_BRACKETS, $sanitized);
     }
 }

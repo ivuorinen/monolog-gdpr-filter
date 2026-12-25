@@ -57,7 +57,6 @@ final class InputValidator
     {
         foreach ($patterns as $pattern => $replacement) {
             // Validate pattern key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($pattern)) {
                 throw InvalidConfigurationException::invalidType(
                     'pattern',
@@ -71,7 +70,7 @@ final class InputValidator
             }
 
             // Validate replacement value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!is_string($replacement)) {
                 throw InvalidConfigurationException::invalidType(
                     'pattern replacement',
@@ -101,7 +100,6 @@ final class InputValidator
     {
         foreach ($fieldPaths as $path => $config) {
             // Validate path key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($path)) {
                 throw InvalidConfigurationException::invalidType(
                     'field path',
@@ -115,7 +113,7 @@ final class InputValidator
             }
 
             // Validate config value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!($config instanceof FieldMaskConfig) && !is_string($config)) {
                 throw InvalidConfigurationException::invalidType(
                     'field path value',
@@ -144,7 +142,6 @@ final class InputValidator
     {
         foreach ($customCallbacks as $path => $callback) {
             // Validate path key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($path)) {
                 throw InvalidConfigurationException::invalidType(
                     'custom callback path',
@@ -220,11 +217,19 @@ final class InputValidator
      */
     public static function validateDataTypeMasks(array $dataTypeMasks): void
     {
-        $validTypes = ['integer', 'double', 'string', 'boolean', 'NULL', 'array', 'object', 'resource'];
+        $validTypes = [
+            'integer',
+            'double',
+            'string',
+            'boolean',
+            'NULL',
+            'array',
+            'object',
+            'resource',
+        ];
 
         foreach ($dataTypeMasks as $type => $mask) {
             // Validate type key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($type)) {
                 $typeGot = gettype($type);
                 throw InvalidConfigurationException::invalidType(
@@ -244,7 +249,7 @@ final class InputValidator
             }
 
             // Validate mask value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!is_string($mask)) {
                 throw InvalidConfigurationException::invalidType(
                     'data type mask value',
@@ -274,7 +279,6 @@ final class InputValidator
     {
         foreach ($conditionalRules as $ruleName => $callback) {
             // Validate rule name key
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
             if (!is_string($ruleName)) {
                 throw InvalidConfigurationException::invalidType(
                     'conditional rule name',

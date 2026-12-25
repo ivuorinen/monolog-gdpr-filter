@@ -74,7 +74,10 @@ use MonologGdprFilter\GdprProcessor;
 ```php
 <?php
 
+use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
+use Monolog\Level;
+use Monolog\LogRecord;
 
 $validator = new PatternValidator();
 $pattern = '/your-pattern-here/';
@@ -95,18 +98,15 @@ if (preg_match($pattern, $testData, $matches)) {
 
 // Test 3: Test with processor
 $processor = new GdprProcessor([$pattern => '[MASKED]']);
-$record = [
-    'message' => $testData,
-    'context' => [],
-    'level' => 200,
-    'level_name' => 'INFO',
-    'channel' => 'app',
-    'datetime' => new DateTimeImmutable(),
-    'extra' => [],
-];
+$record = new LogRecord(
+    datetime: new DateTimeImmutable(),
+    channel: 'app',
+    level: Level::Info,
+    message: $testData
+);
 
 $result = $processor($record);
-echo "Result: " . $result['message'] . "\n";
+echo "Result: " . $result->message . "\n";
 ```
 
 ### Pattern Matches Too Much
@@ -211,7 +211,8 @@ $fast = '/\b[A-Z][a-z]{2,8}\b/';
 
 ```php
 <?php
-$processor = new GdprProcessor($patterns, [], [], null, 5);  // Max depth 5
+// Deeper data is replaced with ***REDACTED***
+$processor = new GdprProcessor($patterns, [], [], null, 20);
 ```
 
 See [Performance Tuning Guide](performance-tuning.md) for detailed optimization strategies.
@@ -270,7 +271,8 @@ foreach ($streaming->processFile($largefile, $lineParser) as $record) {
 
 ```php
 <?php
-$processor = new GdprProcessor($patterns, [], [], null, 3);
+// Deeper data is replaced with ***REDACTED***
+$processor = new GdprProcessor($patterns, [], [], null, 20);
 ```
 
 3. Disable audit logging:
@@ -321,10 +323,11 @@ foreach ($batches as $batch) {
 
 ```php
 <?php
-// config/app.php
-'providers' => [
+// bootstrap/providers.php
+return [
+    // Other providers...
     Ivuorinen\MonologGdprFilter\Laravel\GdprServiceProvider::class,
-],
+];
 ```
 
 2. Check logging configuration:
@@ -340,10 +343,12 @@ foreach ($batches as $batch) {
     'gdpr' => [
         'driver' => 'single',
         'path' => storage_path('logs/laravel.log'),
-        'tap' => [GdprLogTap::class],
+        'tap' => [App\Logging\GdprTap::class],
     ],
 ],
 ```
+
+   The class is shown in the [README](../README.md#tap-class).
 
 3. Clear config cache:
 
@@ -409,6 +414,9 @@ $record = ['message' => 'No sensitive data here', 'context' => []];
 // This won't trigger audit because nothing is masked
 ```
 
+3. Check which kind of masking you expect. Field paths, callbacks, data type masks, JSON inside messages and
+   errors are audited. A pattern that masks a plain string is not.
+
 ### Rate-Limited Audit Missing Events
 
 **Symptom:** Some audit events are being dropped.
@@ -450,18 +458,19 @@ if (@preg_match($pattern, '') === false) {
 }
 ```
 
-### RecursionDepthExceededException
+### Nested Data Is Replaced With `***REDACTED***`
 
-**Message:** `Maximum recursion depth exceeded`
+**Audit entry:** `max_depth_reached`
 
-**Cause:** Nested data structure exceeds max depth.
+**Cause:** The data is nested deeper than `maxDepth`. The processor does not check it, so it does not log it
+either.
 
 **Solutions:**
 
 ```php
 <?php
 // Increase max depth
-$processor = new GdprProcessor($patterns, [], [], null, 20);
+$processor = new GdprProcessor($patterns, [], [], null, 200);
 
 // Or flatten your data before processing
 $flatContext = iterator_to_array(
@@ -476,18 +485,10 @@ $flatContext = iterator_to_array(
 
 **Message:** `Masking operation failed: [details]`
 
-**Cause:** An error occurred during masking.
+**Cause:** A pattern or callback failed in one of the `Strategies` classes. `GdprProcessor` does not throw
+this exception. It replaces the value with `***REDACTED***` and writes an audit entry.
 
-**Solution:** Enable recovery mode:
-
-```php
-<?php
-use Ivuorinen\MonologGdprFilter\Recovery\FallbackMaskStrategy;
-use Ivuorinen\MonologGdprFilter\Recovery\FailureMode;
-
-$fallback = new FallbackMaskStrategy(FailureMode::FAIL_SAFE);
-// Use with your processor
-```
+**Solution:** Correct the pattern or callback that the message names.
 
 ### InvalidConfigurationException
 
@@ -500,12 +501,13 @@ $fallback = new FallbackMaskStrategy(FailureMode::FAIL_SAFE);
 ```php
 <?php
 use Ivuorinen\MonologGdprFilter\Builder\GdprProcessorBuilder;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 
 try {
     $processor = (new GdprProcessorBuilder())
         ->addPattern('/valid-pattern/', '[MASKED]')
         ->build();
-} catch (InvalidConfigurationException $e) {
+} catch (GdprProcessorException $e) { // Base class of all exceptions of this library
     echo "Configuration error: " . $e->getMessage();
 }
 ```
@@ -525,7 +527,8 @@ If you're still experiencing issues:
    ```php
    <?php
    $auditLogger = function ($path, $original, $masked): void {
-       error_log("GDPR Mask: $path | $original -> $masked");
+       // Never write $original: it is the personal data that has just been masked
+       error_log("GDPR Mask: $path | " . get_debug_type($original));
    };
    ```
 

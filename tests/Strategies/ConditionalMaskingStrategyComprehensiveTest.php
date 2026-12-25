@@ -22,7 +22,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testMaskDelegatesToWrappedStrategy(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_REDACTED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_REDACTED,
+        ]);
 
         $conditions = [
             'always_true' => fn($record): true => true,
@@ -95,7 +97,10 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             }
         };
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, ['test' => fn($r): true => true]);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            ['test' => fn($r): true => true]
+        );
 
         $record = $this->createLogRecord('Test');
 
@@ -107,7 +112,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testShouldApplyReturnsFalseWhenConditionsNotMet(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_REDACTED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_REDACTED,
+        ]);
 
         $conditions = [
             'always_false' => fn($record): false => false,
@@ -142,7 +149,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testGetNameWithAndLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): true => true,
@@ -150,7 +159,11 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             'cond3' => fn($r): true => true,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: true);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: true
+        );
 
         $name = $strategy->getName();
 
@@ -161,14 +174,20 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testGetNameWithOrLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): true => true,
             'cond2' => fn($r): true => true,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: false);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: false
+        );
 
         $name = $strategy->getName();
 
@@ -178,7 +197,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testValidateReturnsFalseForEmptyConditions(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, []);
 
@@ -187,7 +208,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testValidateReturnsFalseForNonCallableCondition(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         /** @phpstan-ignore argument.type */
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, [
@@ -211,7 +234,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testValidateReturnsTrueForValidConfiguration(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, [
             'cond1' => fn($r): true => true,
@@ -223,7 +248,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testConditionsAreMetWithAllTrueAndLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): true => true,
@@ -231,7 +258,11 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             'cond3' => fn($r): true => true,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: true);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: true
+        );
 
         $record = $this->createLogRecord('Test');
 
@@ -241,7 +272,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testConditionsAreMetWithOneFalseAndLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): true => true,
@@ -249,7 +282,11 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             'cond3' => fn($r): true => true,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: true);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: true
+        );
 
         $record = $this->createLogRecord('Test');
 
@@ -259,7 +296,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testConditionsAreMetWithAllFalseOrLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): false => false,
@@ -267,7 +306,11 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             'cond3' => fn($r): false => false,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: false);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: false
+        );
 
         $record = $this->createLogRecord('Test');
 
@@ -277,7 +320,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testConditionsAreMetWithOneTrueOrLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): false => false,
@@ -285,7 +330,11 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
             'cond3' => fn($r): false => false,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: false);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: false
+        );
 
         $record = $this->createLogRecord('Test');
 
@@ -295,25 +344,39 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testForLevelsFactoryWithCustomPriority(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
-        $strategy = ConditionalMaskingStrategy::forLevels($wrappedStrategy, ['Error'], priority: 85);
+        $strategy = ConditionalMaskingStrategy::forLevels(
+            $wrappedStrategy,
+            ['Error'],
+            priority: 85
+        );
 
         $this->assertSame(85, $strategy->getPriority());
     }
 
     public function testForChannelsFactoryWithCustomPriority(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
-        $strategy = ConditionalMaskingStrategy::forChannels($wrappedStrategy, ['app'], priority: 90);
+        $strategy = ConditionalMaskingStrategy::forChannels(
+            $wrappedStrategy,
+            ['app'],
+            priority: 90
+        );
 
         $this->assertSame(90, $strategy->getPriority());
     }
 
     public function testForContextFactoryWithCustomPriority(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forContext(
             $wrappedStrategy,
@@ -326,14 +389,20 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testGetConfiguration(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_TEST => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_TEST => Mask::MASK_MASKED,
+        ]);
 
         $conditions = [
             'cond1' => fn($r): true => true,
             'cond2' => fn($r): true => true,
         ];
 
-        $strategy = new ConditionalMaskingStrategy($wrappedStrategy, $conditions, requireAllConditions: true);
+        $strategy = new ConditionalMaskingStrategy(
+            $wrappedStrategy,
+            $conditions,
+            requireAllConditions: true
+        );
 
         $config = $strategy->getConfiguration();
 
@@ -347,7 +416,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testForContextWithPartialMatch(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forContext(
             $wrappedStrategy,
@@ -365,7 +436,9 @@ final class ConditionalMaskingStrategyComprehensiveTest extends TestCase
 
     public function testForContextWithMissingKey(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => Mask::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => Mask::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forContext(
             $wrappedStrategy,

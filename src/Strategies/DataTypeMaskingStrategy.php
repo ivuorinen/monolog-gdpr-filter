@@ -114,14 +114,23 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
             return false;
         }
 
-        $validTypes = ['string', 'integer', 'double', 'boolean', 'array', 'object', 'NULL', 'resource'];
+        $validTypes = [
+            'string',
+            'integer',
+            'double',
+            'boolean',
+            'array',
+            'object',
+            'NULL',
+            'resource',
+        ];
 
         foreach ($this->typeMasks as $type => $mask) {
             if (!in_array($type, $validTypes, true)) {
                 return false;
             }
 
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!is_string($mask)) {
                 return false;
             }

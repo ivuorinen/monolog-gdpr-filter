@@ -4,7 +4,8 @@ This guide explains how to wrap any PSR-3 compatible logger with GDPR masking ca
 
 ## Overview
 
-The PSR-3 decorator pattern allows you to add GDPR filtering to any logger that implements `Psr\Log\LoggerInterface`, making the library compatible with virtually any PHP logging framework.
+The PSR-3 decorator pattern allows you to add GDPR filtering to any logger that implements
+`Psr\Log\LoggerInterface`, making the library compatible with virtually any PHP logging framework.
 
 ## Basic Usage
 

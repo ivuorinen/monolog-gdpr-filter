@@ -10,7 +10,6 @@ use Generator;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
@@ -22,7 +21,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\TestHelpers;
 use Throwable;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use stdClass;
 
@@ -33,24 +31,12 @@ use stdClass;
  * Each test method corresponds to a specific bug that was identified and fixed.
  *
  * @psalm-api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated PatternValidator API
  */
 #[CoversClass(GdprProcessor::class)]
-#[CoversClass(RateLimiter::class)]
 #[CoversClass(RateLimitedAuditLogger::class)]
 class CriticalBugRegressionTest extends TestCase
 {
     use TestHelpers;
-
-    #[\Override]
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Clear any static state
-        PatternValidator::clearCache();
-        RateLimiter::clearAll();
-    }
 
     /**
      * REGRESSION TEST FOR BUG #1: Type System Bug in Data Type Masking
@@ -168,85 +154,6 @@ class CriticalBugRegressionTest extends TestCase
     }
 
     /**
-     * REGRESSION TEST FOR BUG #2: Memory Leak in RateLimiter
-     *
-     * Previously, static $requests array would accumulate indefinitely
-     * without cleanup, causing memory leaks in long-running applications.
-     *
-     * This test ensures cleanup mechanisms work properly.
-     */
-    #[Test]
-    public function rateLimiterCleansUpOldEntriesAutomatically(): void
-    {
-        // Force cleanup interval to be short for testing (minimum allowed is 60)
-        RateLimiter::setCleanupInterval(60);
-
-        $rateLimiter = new RateLimiter(5, 2); // 5 requests per 2 seconds
-
-        // Add some requests
-        $this->assertTrue($rateLimiter->isAllowed('test_key_1'));
-        $this->assertTrue($rateLimiter->isAllowed('test_key_2'));
-        $this->assertTrue($rateLimiter->isAllowed('test_key_3'));
-
-        // Check memory stats before cleanup
-        $statsBefore = RateLimiter::getMemoryStats();
-        $this->assertGreaterThan(0, $statsBefore['total_keys']);
-        $this->assertGreaterThan(0, $statsBefore['total_timestamps']);
-
-        // Wait for entries to expire and trigger cleanup
-        sleep(3); // Wait longer than window (2 seconds)
-
-        // Make another request to trigger cleanup
-        $rateLimiter->isAllowed('trigger_cleanup');
-
-        // Verify old entries were cleaned up
-        $statsAfter = RateLimiter::getMemoryStats();
-
-        // Should have fewer or similar entries after cleanup (cleanup may not be immediate)
-        $this->assertLessThanOrEqual($statsBefore['total_timestamps'] + 1, $statsAfter['total_timestamps']);
-
-        // Cleanup timestamp should be updated
-        $this->assertGreaterThan(0, $statsAfter['last_cleanup']);
-    }
-
-    /**
-     * Test that RateLimiter doesn't accumulate unlimited keys
-     */
-    #[Test]
-    public function rateLimiterDoesNotAccumulateUnlimitedKeys(): void
-    {
-        RateLimiter::setCleanupInterval(60);
-        $rateLimiter = new RateLimiter(1, 1); // Very restrictive for quick expiry
-
-        // Add many different keys
-        for ($i = 0; $i < 50; $i++) {
-            $rateLimiter->isAllowed('test_key_' . $i);
-        }
-
-        RateLimiter::getMemoryStats();
-
-        // Wait for expiry and trigger cleanup
-        sleep(2);
-        $rateLimiter->isAllowed('cleanup_trigger');
-
-        $statsAfter = RateLimiter::getMemoryStats();
-
-        // Memory usage should not grow completely unbounded (allow some accumulation before cleanup)
-        $this->assertLessThan(
-            55,
-            $statsAfter['total_keys'],
-            'Keys should be cleaned up, not accumulate indefinitely'
-        );
-
-        // Memory should be reasonable
-        $this->assertLessThan(
-            10000,
-            $statsAfter['estimated_memory_bytes'],
-            'Memory usage should be bounded'
-        );
-    }
-
-    /**
      * REGRESSION TEST FOR BUG #3: Race Conditions in Pattern Cache
      *
      * Previously, static pattern cache could cause race conditions in
@@ -255,9 +162,6 @@ class CriticalBugRegressionTest extends TestCase
     #[Test]
     public function patternCacheHandlesConcurrentAccess(): void
     {
-        // Clear cache first
-        PatternValidator::clearCache();
-
         // Create multiple processors with same patterns concurrently
         $patterns = [
             '/email\w+@\w+\.\w+/' => MaskConstants::MASK_EMAIL,
@@ -320,12 +224,9 @@ class CriticalBugRegressionTest extends TestCase
     public function regexValidationRejectsDangerousPatterns(): void
     {
         $dangerousPatterns = [
-            '(?R)',              // Recursive pattern (definitely dangerous)
-            '(?P>name)',         // Named recursion (definitely dangerous)
-            '\\x{10000000}',     // Invalid Unicode (definitely dangerous)
-        ];
-
-        $possiblyDangerousPatterns = [
+            '(?R)',              // Recursive pattern
+            '(?P>name)',         // Named recursion
+            '\\x{10000000}',     // Invalid Unicode
             '^(a+)+$',           // Catastrophic backtracking
             '(a*)*',             // Nested quantifiers
             '(a+)*',             // Nested quantifiers
@@ -334,30 +235,13 @@ class CriticalBugRegressionTest extends TestCase
             '(.*a){10}.*',       // Complex pattern with potential for explosion
         ];
 
-        // Test definitely dangerous patterns
         foreach ($dangerousPatterns as $pattern) {
             $fullPattern = sprintf('/%s/', $pattern);
 
             try {
-                PatternValidator::validateAll([$fullPattern => TestConstants::DATA_MASKED]);
-                // If validation passes, the pattern might be considered safe by the implementation
-                $this->assertTrue(true, 'Pattern validation completed for: ' . $fullPattern);
-            } catch (InvalidRegexPatternException $e) {
-                // Expected for definitely dangerous patterns
-                $this->assertStringContainsString(
-                    'Pattern failed validation or is potentially unsafe',
-                    $e->getMessage()
-                );
-            }
-        }
-
-        // Test possibly dangerous patterns (ReDoS heuristics must reject these)
-        foreach ($possiblyDangerousPatterns as $pattern) {
-            $fullPattern = sprintf('/%s/', $pattern);
-
-            try {
-                PatternValidator::validateAll([$fullPattern => TestConstants::DATA_MASKED]);
-                $this->fail('Expected ReDoS rejection for pattern: ' . $fullPattern);
+                new PatternValidator()
+                    ->validateAllPatterns([$fullPattern => TestConstants::DATA_MASKED]);
+                $this->fail('Expected rejection of the pattern: ' . $fullPattern);
             } catch (InvalidRegexPatternException $e) {
                 $this->assertStringContainsString(
                     'Pattern failed validation or is potentially unsafe',
@@ -381,7 +265,7 @@ class CriticalBugRegressionTest extends TestCase
         ];
 
         // Should not throw exceptions for safe patterns
-        PatternValidator::validateAll($safePatterns);
+        new PatternValidator()->validateAllPatterns($safePatterns);
 
         // Should be able to create processor with safe patterns
         $processor = $this->createProcessor(
@@ -432,9 +316,9 @@ class CriticalBugRegressionTest extends TestCase
                  * @return never
                  */
                 function (): void {
-                    throw RuleExecutionException::forConditionalRule(
-                        'failing_rule',
-                        'Database connection failed: host=sensitive.db.com user=secret_user password=secret123'
+                    throw new GdprProcessorException(
+                        'Database connection failed: host=sensitive.db.com '
+                        . 'user=secret_user password=secret123'
                     );
                 }
             ]
@@ -454,26 +338,21 @@ class CriticalBugRegressionTest extends TestCase
         $this->assertInstanceOf(LogRecord::class, $result);
 
         // Check audit log for error handling
-        $errorLogs = array_filter($auditLog, fn(array $log): bool => $log['path'] === 'conditional_error');
+        $errorLogs = array_filter(
+            $auditLog,
+            fn(array $log): bool => $log['path'] === 'conditional_error'
+        );
         $this->assertNotEmpty($errorLogs, 'Error should be logged in audit');
 
         // Error message should be generic, not expose system details
         $errorLog = reset($errorLogs);
-        if ($errorLog === false) {
-            $this->fail('Error log entry not found');
-        }
-
-        $errorMessage = $errorLog[TestConstants::DATA_MASKED];
+        $errorMessage = (string) $errorLog[TestConstants::DATA_MASKED];
 
         // Should contain generic error info but not sensitive details
-        $this->assertStringContainsString('Rule error:', (string) $errorMessage);
-
-        // Should contain some indication that sensitive information was sanitized
-        // Note: Current implementation may not fully sanitize all patterns
-        $this->assertStringContainsString('Rule error:', (string) $errorMessage);
-
-        // For now, just ensure the error was logged properly
-        $this->assertNotEmpty($errorMessage);
+        $this->assertStringContainsString('Rule error:', $errorMessage);
+        $this->assertStringNotContainsString('sensitive.db.com', $errorMessage);
+        $this->assertStringNotContainsString('secret_user', $errorMessage);
+        $this->assertStringNotContainsString('secret123', $errorMessage);
     }
 
     /**
@@ -548,7 +427,7 @@ class CriticalBugRegressionTest extends TestCase
         }
 
         $processor = $this->createProcessor(
-            patterns: ['/test_data_item/' => MaskConstants::MASK_ITEM],
+            patterns: ['/test_data_item/' => MaskConstants::MASK_MASKED],
             fieldPaths: [],
             customCallbacks: [],
             auditLogger: null,
@@ -578,15 +457,5 @@ class CriticalBugRegressionTest extends TestCase
             $memoryIncrease,
             'Large JSON processing should not use excessive memory'
         );
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clean up any static state
-        PatternValidator::clearCache();
-        RateLimiter::clearAll();
-
-        parent::tearDown();
     }
 }

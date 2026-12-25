@@ -55,7 +55,7 @@ return [
     */
     'field_paths' => [
         // Examples:
-        // 'user.email' => '', // Mask with regex
+        // 'user.email' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::useProcessorPatterns(),
         // 'user.ssn' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::remove(),
         // 'payment.card' => \Ivuorinen\MonologGdprFilter\FieldMaskConfig::replace('[CARD]'),
     ],
@@ -68,11 +68,14 @@ return [
     | Custom masking functions for specific field paths.
     | Most flexible but slowest option.
     |
+    | Use a static method, not a closure: "php artisan config:cache" cannot
+    | store closures and fails when this file contains one.
+    |
     */
     'custom_callbacks' => [
         // Examples:
-        // 'user.name' => fn($value) => strtoupper($value),
-        // 'metadata.ip' => fn($value) => hash('sha256', $value),
+        // 'user.name' => [\App\Logging\Masks::class, 'name'],
+        // 'metadata.ip' => [\App\Logging\Masks::class, 'ip'],
     ],
 
     /*
@@ -102,29 +105,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Performance Settings
+    | Error Response Logging
     |--------------------------------------------------------------------------
     |
-    | Settings for optimizing performance with large datasets.
+    | Whether GdprLogMiddleware also logs the body of responses with a status
+    | of 400 or higher. The body is masked before it is written.
     |
     */
-    'performance' => [
-        'chunk_size' => max(100, min(10000, (int) env('GDPR_CHUNK_SIZE', 1000))),
-        'garbage_collection_threshold' => max(1000, min(100000, (int) env('GDPR_GC_THRESHOLD', 10000))),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Input Validation Settings
-    |--------------------------------------------------------------------------
-    |
-    | Settings for input validation and security.
-    |
-    */
-    'validation' => [
-        'max_pattern_length' => max(10, min(1000, (int) env('GDPR_MAX_PATTERN_LENGTH', 500))),
-        'max_field_path_length' => max(5, min(500, (int) env('GDPR_MAX_FIELD_PATH_LENGTH', 100))),
-        'allow_empty_patterns' => filter_var(env('GDPR_ALLOW_EMPTY_PATTERNS', false), FILTER_VALIDATE_BOOLEAN),
-        'strict_regex_validation' => filter_var(env('GDPR_STRICT_REGEX_VALIDATION', true), FILTER_VALIDATE_BOOLEAN),
-    ],
+    'log_error_responses' => filter_var(
+        env('GDPR_LOG_ERROR_RESPONSES', false),
+        FILTER_VALIDATE_BOOLEAN
+    ),
 ];

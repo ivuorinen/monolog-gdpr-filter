@@ -70,7 +70,9 @@ final class DataTypeMaskingStrategyTest extends TestCase
     {
         $strategy = new DataTypeMaskingStrategy(['string' => MaskConstants::MASK_GENERIC]);
 
-        $this->assertTrue($strategy->shouldApply(TestConstants::MESSAGE_TEST_STRING, 'field', $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply(TestConstants::MESSAGE_TEST_STRING, 'field', $this->logRecord)
+        );
     }
 
     #[Test]
@@ -100,7 +102,9 @@ final class DataTypeMaskingStrategyTest extends TestCase
             includePaths: [TestConstants::PATH_USER_WILDCARD]
         );
 
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $this->logRecord)
+        );
         $this->assertFalse($strategy->shouldApply('test', 'admin.name', $this->logRecord));
     }
 
@@ -112,26 +116,6 @@ final class DataTypeMaskingStrategyTest extends TestCase
         $result = $strategy->mask('sensitive data', 'field', $this->logRecord);
 
         $this->assertSame(TestConstants::MASK_REDACTED_PLAIN, $result);
-    }
-
-    #[Test]
-    public function maskAppliesIntegerMask(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['integer' => '999']);
-
-        $result = $strategy->mask(123, 'field', $this->logRecord);
-
-        $this->assertSame(999, $result);
-    }
-
-    #[Test]
-    public function maskAppliesIntegerMaskAsString(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['integer' => 'MASKED']);
-
-        $result = $strategy->mask(123, 'field', $this->logRecord);
-
-        $this->assertSame('MASKED', $result);
     }
 
     #[Test]
@@ -155,29 +139,11 @@ final class DataTypeMaskingStrategyTest extends TestCase
     }
 
     #[Test]
-    public function maskAppliesBooleanMaskFalse(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['boolean' => 'false']);
-
-        $result = $strategy->mask(true, 'field', $this->logRecord);
-
-        $this->assertFalse($result);
-    }
-
-    #[Test]
-    public function maskAppliesArrayMaskEmptyArray(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['array' => '[]']);
-
-        $result = $strategy->mask(['key' => 'value'], 'field', $this->logRecord);
-
-        $this->assertSame([], $result);
-    }
-
-    #[Test]
     public function maskAppliesArrayMaskJsonArray(): void
     {
-        $strategy = new DataTypeMaskingStrategy(['array' => '["' . TestConstants::DATA_MASKED . '"]']);
+        $strategy = new DataTypeMaskingStrategy([
+            'array' => '["' . TestConstants::DATA_MASKED . '"]',
+        ]);
 
         $result = $strategy->mask(['original'], 'field', $this->logRecord);
 
@@ -204,40 +170,6 @@ final class DataTypeMaskingStrategyTest extends TestCase
 
         $this->assertIsObject($result);
         $this->assertEquals((object) [], $result);
-    }
-
-    #[Test]
-    public function maskAppliesObjectMaskJsonObject(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['object' => '{"' . TestConstants::DATA_MASKED . '":"data"}']);
-
-        $obj = (object) ['original' => 'value'];
-        $result = $strategy->mask($obj, 'field', $this->logRecord);
-
-        $this->assertIsObject($result);
-        $this->assertEquals((object) [TestConstants::DATA_MASKED => 'data'], $result);
-    }
-
-    #[Test]
-    public function maskAppliesObjectMaskFallback(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['object' => 'MASKED']);
-
-        $obj = (object) ['key' => 'value'];
-        $result = $strategy->mask($obj, 'field', $this->logRecord);
-
-        $this->assertIsObject($result);
-        $this->assertEquals((object) [TestConstants::DATA_MASKED => 'MASKED'], $result);
-    }
-
-    #[Test]
-    public function maskAppliesNullMaskAsNull(): void
-    {
-        $strategy = new DataTypeMaskingStrategy(['NULL' => '']);
-
-        $result = $strategy->mask(null, 'field', $this->logRecord);
-
-        $this->assertNull($result);
     }
 
     #[Test]

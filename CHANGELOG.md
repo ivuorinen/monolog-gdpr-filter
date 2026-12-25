@@ -9,13 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GdprProcessorBuilder`, a fluent API for the processor configuration
+- Plugins: `MaskingPluginInterface`, `AbstractMaskingPlugin` and `buildWithPlugins()`
+- `StreamingProcessor` for large log files
+- `SerializedDataProcessor` for JSON, `print_r`, `var_export` and `serialize` dumps
+- `KAnonymizer` for generalizing ages, dates, numbers and locations
+- `StructuredAuditLogger`, `ErrorContext` and `AuditContext`
+- `CallbackMaskingStrategy` with `constant()`, `hash()` and `partial()`
+- Laravel package discovery registers the service provider and the `Gdpr` alias
+- Optional secret `key` for `CallbackMaskingStrategy::hash()`, which uses HMAC when it is set
 - **Phase 6: Code Quality & Architecture ✅ COMPLETED (2025-07-29)**:
   - **Custom Exception Classes**: Comprehensive exception hierarchy with rich context and error reporting
     - `GdprProcessorException` - Base exception with context support for key-value error reporting
     - `InvalidRegexPatternException` - Regex compilation errors with PCRE error details and ReDoS detection
     - `MaskingOperationFailedException` - Failed masking operations with operation context and value previews
-    - `AuditLoggingException` - Audit logger failures with operation tracking and serialization error handling
-    - `RecursionDepthExceededException` - Deep nesting issues with recommendations and circular reference detection
   - **Masking Strategy Interface System**: Complete extensible strategy pattern implementation
     - `MaskingStrategyInterface` - Comprehensive method contracts for masking, validation, priority, and configuration
     - `AbstractMaskingStrategy` - Base class with utilities for path matching, type preservation, and value conversion
@@ -59,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Phase 4: Laravel Integration Package ✅ COMPLETED (2025-07-29)**:
   - **Service Provider**: Complete Laravel Service Provider with auto-registration and configuration
   - **Configuration**: Publishable configuration file with comprehensive GDPR processing options
-  - **Facade**: Laravel Facade for easy access (`Gdpr::regExpMessage()`, `Gdpr::createProcessor()`)
+  - **Facade**: Laravel Facade for easy access (`Gdpr::regExpMessage()`, `Gdpr::recursiveMask()`)
   - **Artisan Commands**: Pattern testing and debugging commands (`gdpr:test-pattern`, `gdpr:debug`)
   - **HTTP Middleware**: Request/response GDPR logging middleware for web applications
   - **Documentation**: Comprehensive Laravel integration examples and step-by-step setup guide
@@ -94,6 +101,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `extra` data of a record, objects and exceptions are masked like the context
+- Data below `maxDepth` is replaced with `***REDACTED***` instead of being written unmasked
+- A value is replaced with `***REDACTED***` when a pattern or callback fails on it. The original value
+  was kept before
+- `ConditionalRuleFactory::createLevelBasedRule()` accepts `Level` cases, names and numbers, and
+  rejects unknown levels. A misspelled level switched masking off before
+- A plugin no longer replaces a field rule with a weaker one, for example a removal with a pattern
+- `GdprProcessorBuilder::build()` triggers a deprecation notice when a plugin has hooks, because only
+  `buildWithPlugins()` runs them
+- `RateLimiter` instances no longer share their counters
+- `RateLimitedAuditLogger` throws a `TypeError` for a logger that is not callable. It accepted one
+  before and wrote no audit entries
+- `RateLimitedAuditLogger::isOperationAllowed()` only asks and no longer uses the budget
+- `StreamingProcessor` masks and keeps the other fields of a record. Field paths and callbacks apply to
+  them too
+- `StreamingProcessor` writes one `streaming.processed` audit entry per chunk, with the size of the
+  chunk and the number of masked records, instead of one entry per record
+- JSON in a message is left as written when nothing in it is masked and no key occurs twice. Integers
+  that are too large for PHP keep their digits
+- A pattern that can take exponential time triggers a deprecation notice. The next major version will
+  reject it
+- Type masks write audit entries. As in every audit entry, the second argument is the original value
+- An `array` type mask also applies when field paths or callbacks are configured
+- A conditional rule that throws an exception counts as met, so the record is masked
+- `KAnonymizer` returns `unknown` for incomplete dates and values that are not numbers, and masks a
+  location code completely when it is not longer than the visible prefix
+- `CallbackMaskingStrategy::partial()` rejects negative counts
+- Laravel: an empty `patterns` array in `config/gdpr.php` means the default patterns
+- Laravel: `auto_register` works now. Remove a processor that you push to the same channel yourself
+- Laravel 12 or 13 is required for the classes in `src/Laravel`
+- `ext-mbstring` and `ext-filter` are declared as requirements
 - **Phase 6: Code Quality & Architecture (2025-07-29)**:
   - **Exception System**: Replaced generic exceptions with specific, context-rich exception classes
   - **Strategy Pattern**: Refactored masking logic into pluggable strategy system with priority management
@@ -107,6 +145,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Context fields were not masked with patterns when any field path or callback was configured
+- Laravel: the published configuration masked nothing, and `auto_register` never reached a channel
+- Laravel: `GdprLogMiddleware` logged raw URLs, ignored configured fields and cut a response body before
+  masking it
+- The default HETU pattern missed one valid code in three
+- The default patterns missed real credit cards, IBANs outside Finland and short IPv6 addresses
+- The default patterns left the rest of an API key readable when a part of it looked like something else
+- A regex strategy skipped values that JSON or PCRE could not process and wrote them unmasked
+- `SerializedDataProcessor` missed values in many ordinary dumps, for example lists, numbers, objects
+  and strings with quotes
+- JSON that could not be encoded again after masking was returned unmasked
+- Exception messages contained part of the value that could not be masked
+- `ErrorContext` and `SecuritySanitizer` missed credentials in JSON, `var_export` and URL-encoded text,
+  and keys named `secret`, `private_key`, `access_key`, `auth_key` or `encryption_key`
+- A message with thousands of opening brackets blocked the process for seconds
 - **Phase 6: Enhanced Security (2025-07-29)**:
   - **ReDoS Protection**: Enhanced regular expression denial of service detection in InvalidRegexPatternException
   - **Type Safety**: Improved parameter validation and type coercion safety
@@ -119,6 +172,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An exception from the audit logger stopped the log call of the application
+- `setAuditLogger()` did not reach all parts of the processor
+- `StructuredAuditLogger` discarded the context that it had built. The wrapped logger receives it as an
+  array in its fourth argument
+- `StreamingProcessor::processToFile()` emptied the input when it was also the output, and did not
+  notice a full disk
+- `StreamingProcessor::getStatistics()` never counted errors
+- A field path did not reach a key that contains a dot, such as `user.password`. If there is also a key
+  `password` inside `user`, both are masked
+- `FieldMaskConfig::regexMask()` broke patterns that contain `::`
+- Path patterns with characters such as `/` or `[` did not match or caused a warning
+- `CallbackMaskingStrategy::partial()` cut multibyte characters and showed the whole value when
+  `visibleEnd` was 0
+- The default vehicle patterns changed ordinary text such as `GET 200`
+- The ReDoS check rejected safe patterns, for example with possessive quantifiers or bracket delimiters
+- Field paths and callbacks changed arrays of the application when a context contained references
+- Masking an array type recursively took exponential time
 - **Phase 6: Code Quality Fixes (2025-07-29)**:
   - Fixed 287 PHPCS formatting and style issues
   - Resolved Psalm type coercion warnings and parameter type issues
@@ -130,9 +200,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed potential security vulnerabilities in pattern handling
   - Resolved test compatibility issues across PHP versions
 
-## [Previous Versions]
+## [1.0.0] - 2025-07-28
 
-### [1.0.0] - Initial Release
+Initial release.
 
 - Basic GDPR processor implementation
 - Initial pattern set (Finnish SSN, US SSN, IBAN, etc.)
@@ -148,13 +218,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### From 1.x to 2.x (Upcoming)
 
-#### Breaking Changes
+#### Requirements
 
-- None currently - maintaining backward compatibility
+- PHP 8.4 or later. Version 1.0.0 also runs on PHP 8.2 and 8.3, and Composer keeps it there
+
+#### Behaviour Changes
+
+- `FieldMaskConfig` is read-only. Create a new object instead of changing `$type` or `$replacement`
+- `GdprProcessor::recursiveMask()` is public and has a second, optional parameter. A subclass that
+  overrides it has to match
+- Read the section *Changed* above. More data is masked than before, so log output, tests and alerts
+  that expect unmasked values may need an update
 
 #### Deprecated Features
 
 - `setAuditLogger()` method parameter type changed (constructor parameter preferred)
+- `GdprProcessor::maskWithRegex()`: use `FieldMaskConfig::useProcessorPatterns()`
+- `GdprProcessor::removeField()`: use `FieldMaskConfig::remove()`
+- `GdprProcessor::replaceWith()`: use `FieldMaskConfig::replace()`
+
+These three methods still work and trigger a deprecation notice.
 
 #### New Features
 
@@ -222,5 +305,4 @@ Please see [SECURITY.md](SECURITY.md) for information about reporting security v
 ## Support
 
 - **Documentation**: See README.md for usage examples
-- **Issues**: Report bugs and request features via GitHub Issues
-- **Discussions**: General questions via GitHub Discussions
+- **Issues**: Report bugs, request features and ask questions via GitHub Issues

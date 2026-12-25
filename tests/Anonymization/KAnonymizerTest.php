@@ -6,7 +6,9 @@ namespace Tests\Anonymization;
 
 use Ivuorinen\MonologGdprFilter\Anonymization\GeneralizationStrategy;
 use Ivuorinen\MonologGdprFilter\Anonymization\KAnonymizer;
+use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
@@ -102,7 +104,7 @@ final class KAnonymizerTest extends TestCase
         $record = ['zip' => '123'];
         $result = $anonymizer->anonymize($record);
 
-        $this->assertSame('123', $result['zip']);
+        $this->assertSame(MaskConstants::MASK_GENERIC, $result['zip']);
     }
 
     public function testAnonymizeWithNumericRangeStrategy(): void
@@ -132,7 +134,10 @@ final class KAnonymizerTest extends TestCase
 
     public function testRegisterStrategy(): void
     {
-        $strategy = new GeneralizationStrategy(fn(mixed $v): string => TestConstants::DATA_MASKED, 'test');
+        $strategy = new GeneralizationStrategy(
+            fn(mixed $v): string => TestConstants::DATA_MASKED,
+            'test'
+        );
 
         $anonymizer = new KAnonymizer();
         $anonymizer->registerStrategy('field', $strategy);
@@ -175,7 +180,11 @@ final class KAnonymizerTest extends TestCase
     {
         $logs = [];
         $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$logs): void {
-            $logs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+            $logs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $anonymizer = new KAnonymizer($auditLogger);
@@ -222,13 +231,24 @@ final class KAnonymizerTest extends TestCase
     {
         $anonymizer = KAnonymizer::createGdprDefault();
 
-        $strategies = $anonymizer->getStrategies();
-
-        $this->assertArrayHasKey('age', $strategies);
-        $this->assertArrayHasKey('birth_date', $strategies);
-        $this->assertArrayHasKey('created_at', $strategies);
-        $this->assertArrayHasKey('zip_code', $strategies);
-        $this->assertArrayHasKey('postal_code', $strategies);
+        $this->assertSame(
+            [
+                'age' => '30-39',
+                'birth_date' => '1990',
+                'created_at' => '2024-05',
+                'zip_code' => '123**',
+                'postal_code' => '001**',
+                'note' => 'kept',
+            ],
+            $anonymizer->anonymize([
+                'age' => 35,
+                'birth_date' => TestConstants::DOB,
+                'created_at' => '2024-05-17 10:00:00',
+                'zip_code' => TestConstants::DATA_NUMBER_STRING,
+                'postal_code' => '00100',
+                'note' => 'kept',
+            ])
+        );
     }
 
     public function testCreateGdprDefaultWithAuditLogger(): void
@@ -287,5 +307,66 @@ final class KAnonymizerTest extends TestCase
             ->registerDateStrategy('date', 'month');
 
         $this->assertCount(3, $anonymizer->getStrategies());
+    }
+
+    /**
+     * @return array<string, array{string, mixed, string}>
+     */
+    public static function incompleteDateProvider(): array
+    {
+        return [
+            'year only' => ['year', '1950', '1950'],
+            'integer year' => ['month', 2010, '2010'],
+            'empty' => ['year', '', KAnonymizer::UNKNOWN],
+            'array' => ['year', ['1950-06-01'], KAnonymizer::UNKNOWN],
+            'time' => ['month', '12:30', KAnonymizer::UNKNOWN],
+            'relative' => ['month', 'tomorrow', KAnonymizer::UNKNOWN],
+            'text' => ['month', 'not a date', KAnonymizer::UNKNOWN],
+            'full date' => ['year', '1950-06-01', '1950'],
+            'written date' => ['quarter', '1 June 1950', '1950-Q2'],
+            'timestamp' => ['month', '@0', '1970-01'],
+        ];
+    }
+
+    /**
+     * PHP completes a partial date with the current time, so these results used to change daily.
+     */
+    #[DataProvider('incompleteDateProvider')]
+    public function testDatesAreNeverCompletedWithTheCurrentTime(
+        string $precision,
+        mixed $value,
+        string $expected
+    ): void {
+        $anonymizer = new KAnonymizer()->registerDateStrategy('born', $precision);
+
+        $this->assertSame(['born' => $expected], $anonymizer->anonymize(['born' => $value]));
+    }
+
+    public function testValuesThatAreNotNumbersFormTheirOwnGroup(): void
+    {
+        $anonymizer = new KAnonymizer()
+            ->registerAgeStrategy('age')
+            ->registerNumericRangeStrategy('salary', 100);
+
+        $this->assertSame(
+            ['age' => KAnonymizer::UNKNOWN, 'salary' => KAnonymizer::UNKNOWN],
+            $anonymizer->anonymize(['age' => 'n/a', 'salary' => ''])
+        );
+        $this->assertSame(
+            ['age' => '0-9', 'salary' => '200-299'],
+            $anonymizer->anonymize(['age' => 0, 'salary' => '250.75'])
+        );
+    }
+
+    public function testLocationsNeverKeepTheWholeCode(): void
+    {
+        $anonymizer = new KAnonymizer()->registerLocationStrategy('zip', 3);
+
+        $this->assertSame(
+            ['zip' => MaskConstants::MASK_GENERIC],
+            $anonymizer->anonymize(['zip' => '001'])
+        );
+        $this->assertSame(['zip' => '001**'], $anonymizer->anonymize(['zip' => '00180']));
+        $this->assertSame(['zip' => 'Älv***'], $anonymizer->anonymize(['zip' => 'Älvsby']));
     }
 }

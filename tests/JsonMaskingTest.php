@@ -6,9 +6,11 @@ namespace Tests;
 
 use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
+use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\Level;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestHelpers;
 use Tests\TestConstants;
@@ -39,7 +41,10 @@ class JsonMaskingTest extends TestCase
         // Verify it's still valid JSON
         $extractedJson = $this->extractJsonFromMessage($result);
         $this->assertNotNull($extractedJson);
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertEquals(TestConstants::NAME_FULL, $extractedJson['name']);
     }
 
@@ -61,8 +66,14 @@ class JsonMaskingTest extends TestCase
         // Verify it's still valid JSON
         $extractedJson = $this->extractJsonArrayFromMessage($result);
         $this->assertNotNull($extractedJson);
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[0][TestConstants::CONTEXT_EMAIL]);
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[1][TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[0][TestConstants::CONTEXT_EMAIL]
+        );
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[1][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testNestedJsonMasking(): void
@@ -117,7 +128,10 @@ class JsonMaskingTest extends TestCase
             $decoded = json_decode($jsonStr, true);
             $this->assertNotNull($decoded);
             if (isset($decoded[TestConstants::CONTEXT_EMAIL])) {
-                $this->assertEquals(MaskConstants::MASK_EMAIL, $decoded[TestConstants::CONTEXT_EMAIL]);
+                $this->assertEquals(
+                    MaskConstants::MASK_EMAIL,
+                    $decoded[TestConstants::CONTEXT_EMAIL]
+                );
             }
         }
     }
@@ -128,7 +142,8 @@ class JsonMaskingTest extends TestCase
             TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL
         ]);
 
-        $message = 'Invalid JSON: {email: "invalid@example.com", missing quotes} and email@test.com';
+        $message = 'Invalid JSON: {email: "invalid@example.com", missing quotes} '
+            . 'and email@test.com';
         $result = $processor->regExpMessage($message);
 
         // Since it's not valid JSON, regular patterns should apply to everything
@@ -160,7 +175,10 @@ class JsonMaskingTest extends TestCase
 
         $extractedJson = $this->extractJsonFromMessage($result);
         $this->assertNotNull($extractedJson);
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertEquals('Hello "world"', $extractedJson[TestConstants::FIELD_MESSAGE]);
         $this->assertEquals('café ñoño', $extractedJson['unicode']);
     }
@@ -185,7 +203,10 @@ class JsonMaskingTest extends TestCase
         $this->assertNotNull($extractedJson);
 
         // Email should be masked by regex pattern (takes precedence over data type masking)
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[TestConstants::CONTEXT_EMAIL]
+        );
         // Integer should be masked by data type rule
         $this->assertEquals(MaskConstants::MASK_INT, $extractedJson['id']);
         // Boolean should remain unchanged (no data type mask configured)
@@ -195,8 +216,16 @@ class JsonMaskingTest extends TestCase
     public function testJsonMaskingWithAuditLogger(): void
     {
         $auditLogs = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLogs): void {
-            $auditLogs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLogs): void {
+            $auditLogs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -220,10 +249,6 @@ class JsonMaskingTest extends TestCase
         $this->assertNotEmpty($jsonMaskingLogs);
 
         $jsonLog = reset($jsonMaskingLogs);
-        if (!is_array($jsonLog)) {
-            $this->fail('No json_masked audit log found');
-        }
-
         $this->assertStringContainsString(TestConstants::EMAIL_TEST, (string) $jsonLog['original']);
         $this->assertStringContainsString(
             MaskConstants::MASK_EMAIL,
@@ -318,7 +343,8 @@ class JsonMaskingTest extends TestCase
                         "' . TestConstants::CONTEXT_PHONE . '": "' . TestConstants::PHONE_US . '",
                         "emergency": {
                             "' . TestConstants::CONTEXT_EMAIL . '": "emergency@example.com",
-                            "' . TestConstants::CONTEXT_PHONE . '": "' . TestConstants::PHONE_US_ALT . '"
+                            "' . TestConstants::CONTEXT_PHONE . '": "'
+                                . TestConstants::PHONE_US_ALT . '"
                         }
                     }
                 },
@@ -348,7 +374,10 @@ class JsonMaskingTest extends TestCase
         $this->assertCount(2, $extractedJson['users']);
         $user0 = $extractedJson['users'][0];
         $this->assertEquals(MaskConstants::MASK_EMAIL, $user0[TestConstants::CONTEXT_EMAIL]);
-        $this->assertEquals(MaskConstants::MASK_PHONE, $user0['contacts'][TestConstants::CONTEXT_PHONE]);
+        $this->assertEquals(
+            MaskConstants::MASK_PHONE,
+            $user0['contacts'][TestConstants::CONTEXT_PHONE]
+        );
         $this->assertEquals(
             MaskConstants::MASK_EMAIL,
             $user0['contacts']['emergency'][TestConstants::CONTEXT_EMAIL]
@@ -358,8 +387,16 @@ class JsonMaskingTest extends TestCase
     public function testJsonMaskingErrorHandling(): void
     {
         $auditLogs = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLogs): void {
-            $auditLogs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLogs): void {
+            $auditLogs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -373,11 +410,14 @@ class JsonMaskingTest extends TestCase
         $message = 'Malformed after processing: {"valid": true}';
         $result = $processor->regExpMessage($message);
 
-        // Should process normally
-        $this->assertStringContainsString('{"valid":true}', $result);
+        // Nothing to mask, so the text stays as it was written
+        $this->assertSame($message, $result);
 
         // No error logs should be generated for valid JSON
-        $errorLogs = array_filter($auditLogs, fn(array $log): bool => str_contains($log['path'], 'error'));
+        $errorLogs = array_filter(
+            $auditLogs,
+            fn(array $log): bool => str_contains($log['path'], 'error')
+        );
         $this->assertEmpty($errorLogs);
     }
 
@@ -439,9 +479,7 @@ class JsonMaskingTest extends TestCase
         $result = $processor->regExpMessage($message);
 
         // Empty JSON structures should remain as-is
-        $this->assertStringContainsString('{}', $result);
-        $this->assertStringContainsString('[]', $result);
-        $this->assertStringContainsString('{"empty":{}}', $result);
+        $this->assertSame($message, $result);
     }
 
     public function testJsonWithNullValues(): void
@@ -457,8 +495,79 @@ class JsonMaskingTest extends TestCase
 
         $extractedJson = $this->extractJsonFromMessage($result);
         $this->assertNotNull($extractedJson);
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $extractedJson[TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $extractedJson[TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertNull($extractedJson['optional']);
         $this->assertEquals('', $extractedJson['empty']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function harmlessJsonProvider(): array
+    {
+        return [
+            'large integer' => ['id {"id": 12345678901234567890}'],
+            'zero fraction' => ['price {"price": 10.0}'],
+            'spacing' => ['spaced {  "a" :  [1 , 2] }'],
+        ];
+    }
+
+    #[DataProvider('harmlessJsonProvider')]
+    public function testJsonWithoutSensitiveDataIsNotRewritten(string $message): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+
+        $this->assertSame($message, $processor->regExpMessage($message));
+    }
+
+    public function testMaskedJsonKeepsLargeIntegersAndFractions(): void
+    {
+        $processor = $this->createProcessor([
+            TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL,
+        ]);
+
+        $this->assertSame(
+            '{"id":12345678901234567890,"price":10.0,"mail":"' . MaskConstants::MASK_EMAIL . '"}',
+            $processor->regExpMessage(
+                '{"id": 12345678901234567890, "price": 10.0, "mail": "'
+                . TestConstants::EMAIL_TEST . '"}'
+            )
+        );
+    }
+
+    /**
+     * Scanning from every bracket took quadratic time: this input kept a worker busy for hours.
+     */
+    public function testUnbalancedBracketsAreScannedInOnePass(): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+        $noise = str_repeat('[{"', 50000);
+
+        $this->assertSame($noise, $processor->regExpMessage($noise));
+    }
+
+    public function testJsonAfterAnUnbalancedBracketIsStillMasked(): void
+    {
+        $processor = $this->createProcessor(dataTypeMasks: ['integer' => '0']);
+
+        $this->assertSame(
+            '[ open "quote {"n":0} { [0]',
+            $processor->regExpMessage('[ open "quote {"n":5} { [5]')
+        );
+    }
+
+    public function testABraceInsideAStringDoesNotEndTheJson(): void
+    {
+        $processor = $this->createProcessor(
+            dataTypeMasks: ['integer' => MaskConstants::MASK_INT]
+        );
+
+        $this->assertSame(
+            '{"a":"}","n":"' . MaskConstants::MASK_INT . '"}',
+            $processor->regExpMessage('{"a":"}","n":5}')
+        );
     }
 }

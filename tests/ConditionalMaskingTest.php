@@ -7,7 +7,7 @@ namespace Tests;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\ConditionalRuleFactory;
-use Ivuorinen\MonologGdprFilter\Exceptions\RuleExecutionException;
+use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\LogRecord;
 use Monolog\Level;
@@ -50,7 +50,10 @@ class ConditionalMaskingTest extends TestCase
             100,
             [],
             [
-                'error_levels_only' => ConditionalRuleFactory::createLevelBasedRule(['Error', 'Critical'])
+                'error_levels_only' => ConditionalRuleFactory::createLevelBasedRule([
+                    'Error',
+                    'Critical',
+                ])
             ]
         );
 
@@ -135,7 +138,7 @@ class ConditionalMaskingTest extends TestCase
 
     public function testContextFieldPresenceRule(): void
     {
-        // Create a processor that only masks when TestConstants::CONTEXT_SENSITIVE_DATA field is present in context
+        // Create a processor that only masks when the context has a "sensitive_data" field
         $processor = $this->createProcessor(
             [TestConstants::PATTERN_EMAIL_TEST => MaskConstants::MASK_EMAIL],
             [],
@@ -157,7 +160,10 @@ class ConditionalMaskingTest extends TestCase
         );
 
         $result = $processor($sensitiveRecord);
-        $this->assertSame(TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL, $result->message);
+        $this->assertSame(
+            TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL,
+            $result->message
+        );
 
         // Test without sensitive_data field - should NOT be masked
         $normalRecord = $this->createLogRecord(
@@ -180,7 +186,9 @@ class ConditionalMaskingTest extends TestCase
             100,
             [],
             [
-                'user_gdpr_consent' => ConditionalRuleFactory::createContextFieldRule('user.gdpr_consent')
+                'user_gdpr_consent' => ConditionalRuleFactory::createContextFieldRule(
+                    'user.gdpr_consent'
+                )
             ]
         );
 
@@ -220,7 +228,10 @@ class ConditionalMaskingTest extends TestCase
             100,
             [],
             [
-                'production_only' => ConditionalRuleFactory::createContextValueRule('env', 'production')
+                'production_only' => ConditionalRuleFactory::createContextValueRule(
+                    'env',
+                    'production'
+                )
             ]
         );
 
@@ -231,7 +242,10 @@ class ConditionalMaskingTest extends TestCase
         );
 
         $result = $processor($prodRecord);
-        $this->assertSame(TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL, $result->message);
+        $this->assertSame(
+            TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL,
+            $result->message
+        );
 
         // Test with development environment - should NOT be masked
         $devRecord = $this->createLogRecord(
@@ -254,9 +268,17 @@ class ConditionalMaskingTest extends TestCase
             100,
             [],
             [
-                'error_level' => ConditionalRuleFactory::createLevelBasedRule(['Error', 'Critical']),
-                'production_env' => ConditionalRuleFactory::createContextValueRule('env', 'production'),
-                'security_channel' => ConditionalRuleFactory::createChannelBasedRule([TestConstants::CHANNEL_SECURITY])
+                'error_level' => ConditionalRuleFactory::createLevelBasedRule([
+                    'Error',
+                    'Critical',
+                ]),
+                'production_env' => ConditionalRuleFactory::createContextValueRule(
+                    'env',
+                    'production'
+                ),
+                'security_channel' => ConditionalRuleFactory::createChannelBasedRule([
+                    TestConstants::CHANNEL_SECURITY,
+                ])
             ]
         );
 
@@ -309,7 +331,8 @@ class ConditionalMaskingTest extends TestCase
     {
         // Create a custom rule that masks only logs with user_id > 1000
         $customRule = (
-            fn(LogRecord $record): bool => ($record->context[TestConstants::CONTEXT_USER_ID] ?? 0) > 1000
+            fn(LogRecord $record): bool =>
+                ($record->context[TestConstants::CONTEXT_USER_ID] ?? 0) > 1000
         );
 
         $processor = $this->createProcessor(
@@ -331,7 +354,10 @@ class ConditionalMaskingTest extends TestCase
         );
 
         $result = $processor($highUserRecord);
-        $this->assertSame(TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL, $result->message);
+        $this->assertSame(
+            TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL,
+            $result->message
+        );
 
         // Test with user_id <= 1000 - should NOT be masked
         $lowUserRecord = $this->createLogRecord(
@@ -352,8 +378,16 @@ class ConditionalMaskingTest extends TestCase
     public function testConditionalRuleWithAuditLogger(): void
     {
         $auditLogs = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLogs): void {
-            $auditLogs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLogs): void {
+            $auditLogs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -377,14 +411,25 @@ class ConditionalMaskingTest extends TestCase
         $this->assertCount(1, $auditLogs);
         $this->assertSame('conditional_skip', $auditLogs[0]['path']);
         $this->assertEquals('error_level', $auditLogs[0]['original']);
-        $this->assertEquals('Masking skipped due to conditional rule', $auditLogs[0][TestConstants::DATA_MASKED]);
+        $this->assertEquals(
+            'Masking skipped due to conditional rule',
+            $auditLogs[0][TestConstants::DATA_MASKED]
+        );
     }
 
     public function testConditionalRuleException(): void
     {
         $auditLogs = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLogs): void {
-            $auditLogs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLogs): void {
+            $auditLogs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         // Create a rule that throws an exception
@@ -393,7 +438,7 @@ class ConditionalMaskingTest extends TestCase
              * @return never
              */
             function (): void {
-                throw RuleExecutionException::forConditionalRule('test_error_rule', 'Rule error');
+                throw new GdprProcessorException('Rule error');
             };
 
         $processor = $this->createProcessor(
@@ -414,11 +459,17 @@ class ConditionalMaskingTest extends TestCase
         $result = $processor($testRecord);
 
         // Should be masked because the exception was caught and processing continued
-        $this->assertSame(TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL, $result->message);
+        $this->assertSame(
+            TestConstants::MESSAGE_WITH_EMAIL_PREFIX . MaskConstants::MASK_EMAIL,
+            $result->message
+        );
         $this->assertCount(1, $auditLogs);
         $this->assertSame('conditional_error', $auditLogs[0]['path']);
         $this->assertEquals('faulty_rule', $auditLogs[0]['original']);
-        $this->assertStringContainsString('Rule error', (string) $auditLogs[0][TestConstants::DATA_MASKED]);
+        $this->assertStringContainsString(
+            'Rule error',
+            (string) $auditLogs[0][TestConstants::DATA_MASKED]
+        );
     }
 
     public function testConditionalMaskingWithContextMasking(): void
@@ -432,7 +483,10 @@ class ConditionalMaskingTest extends TestCase
             100,
             [],
             [
-                'production_only' => ConditionalRuleFactory::createContextValueRule('env', 'production')
+                'production_only' => ConditionalRuleFactory::createContextValueRule(
+                    'env',
+                    'production'
+                )
             ]
         );
 
@@ -452,7 +506,10 @@ class ConditionalMaskingTest extends TestCase
         );
 
         $result = $processor($devRecord);
-        $this->assertEquals(TestConstants::EMAIL_USER, $result->context[TestConstants::CONTEXT_EMAIL]);
+        $this->assertEquals(
+            TestConstants::EMAIL_USER,
+            $result->context[TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testConditionalMaskingWithDataTypeMasking(): void
@@ -479,7 +536,10 @@ class ConditionalMaskingTest extends TestCase
         );
 
         $result = $processor($errorRecord);
-        $this->assertEquals(MaskConstants::MASK_INT, $result->context[TestConstants::CONTEXT_USER_ID]);
+        $this->assertEquals(
+            MaskConstants::MASK_INT,
+            $result->context[TestConstants::CONTEXT_USER_ID]
+        );
         $this->assertEquals(MaskConstants::MASK_INT, $result->context['count']);
 
         // Test with INFO level - integers should NOT be masked

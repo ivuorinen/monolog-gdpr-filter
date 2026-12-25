@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\Strategies;
 
 use Throwable;
-use Error;
 use Monolog\LogRecord;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
+use Ivuorinen\MonologGdprFilter\MaskConstants;
+use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
+use Ivuorinen\MonologGdprFilter\ObjectMasker;
 
 /**
  * Regex-based masking strategy.
@@ -20,6 +22,25 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
  */
 class RegexMaskingStrategy extends AbstractMaskingStrategy
 {
+    /**
+     * Nested data below this level is redacted, as in the processor.
+     */
+    private const int MAX_DEPTH = 100;
+
+    /**
+     * Write text the way patterns are written, and never fail on a single value.
+     */
+    private const int JSON_FLAGS = JSON_UNESCAPED_SLASHES
+        | JSON_UNESCAPED_UNICODE
+        | JSON_INVALID_UTF8_SUBSTITUTE
+        | JSON_PARTIAL_OUTPUT_ON_ERROR;
+
+    /**
+     * Applies the patterns. The strategy had its own copy, which returned values with malformed
+     * UTF-8 unmasked long after the processor had learned to handle them.
+     */
+    private readonly MaskingOrchestrator $core;
+
     /**
      * @param array<string, string> $patterns Array of regex pattern => replacement pairs
      * @param array<string> $includePaths Optional field paths to include (empty = all paths)
@@ -39,6 +60,7 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
         ]);
 
         $this->validatePatterns();
+        $this->core = new MaskingOrchestrator($patterns);
     }
 
     /**
@@ -48,13 +70,11 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
     public function mask(mixed $value, string $path, LogRecord $logRecord): mixed
     {
         try {
-            $stringValue = $this->valueToString($value);
-            $maskedString = $this->applyPatterns($stringValue);
-            return $this->preserveValueType($value, $maskedString);
+            return $this->maskValue($value);
         } catch (Throwable $throwable) {
             throw MaskingOperationFailedException::regexMaskingFailed(
                 implode(', ', array_keys($this->patterns)),
-                $this->generateValuePreview($value),
+                get_debug_type($value),
                 $throwable->getMessage(),
                 $throwable
             );
@@ -88,11 +108,11 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
             }
         }
 
-        // Check if value contains any pattern matches
+        // Ask the masking itself. A separate check can miss what the masking would have changed.
         try {
-            $stringValue = $this->valueToString($value);
-            return $this->hasPatternMatches($stringValue);
+            return $this->maskValue($value) !== $value;
         } catch (MaskingOperationFailedException) {
+            // Only a resource gets here. It holds no text, and formatters write just its type.
             return false;
         }
     }
@@ -126,37 +146,74 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
     }
 
     /**
-     * Apply all regex patterns to a string value.
+     * Mask a value of any type.
      *
-     * @param string $value The string to process
-     * @return string The processed string with patterns applied
-     * @throws MaskingOperationFailedException
+     * Integers, floats, booleans and null are matched in their string form.
+     *
+     * @throws MaskingOperationFailedException When the value is a resource
      */
-    private function applyPatterns(string $value): string
+    private function maskValue(mixed $value): mixed
     {
-        $result = $value;
+        if (is_array($value)) {
+            return $this->maskStructure($value);
+        }
 
-        foreach ($this->patterns as $pattern => $replacement) {
-            try {
-                /** @psalm-suppress ArgumentTypeCoercion - Pattern validated during construction */
-                $processedResult = preg_replace($pattern, $replacement, $result);
+        if (is_object($value)) {
+            $masked = (new ObjectMasker())->mask(
+                $value,
+                fn(string $text): string => $this->core->applyPatterns($text),
+                fn(array $data): array => (array) $this->maskStructure($data)
+            );
 
-                if ($processedResult === null) {
-                    throw MaskingOperationFailedException::regexMaskingFailed(
-                        $pattern,
-                        $value,
-                        'preg_replace returned null - possible PCRE error'
-                    );
-                }
+            return is_array($masked) ? (object) $masked : $masked;
+        }
 
-                $result = $processedResult;
-            } catch (Error $e) {
-                throw MaskingOperationFailedException::regexMaskingFailed(
-                    $pattern,
-                    $value,
-                    'Pattern execution failed: ' . $e->getMessage(),
-                    $e
-                );
+        return $this->maskScalar($value, $this->patterns);
+    }
+
+    /**
+     * @param array<string, string> $patterns
+     * @throws MaskingOperationFailedException When the value is a resource
+     */
+    private function maskScalar(mixed $value, array $patterns): mixed
+    {
+        $text = $this->valueToString($value);
+        $masked = $this->core->applyPatterns($text, $patterns);
+
+        return $masked === $text ? $value : $this->preserveValueType($value, $masked);
+    }
+
+    /**
+     * Mask an array, item by item and in its JSON form.
+     *
+     * The JSON form alone is not enough. One value that JSON cannot express kept the whole array
+     * unmasked. It is still needed for patterns that include a key, like /"email":"[^"]+"/.
+     *
+     * When an item matches, each pattern goes through both steps before the next one starts. A
+     * later pattern could otherwise change a value before an earlier one has seen its key.
+     *
+     * @param array<mixed> $data
+     * @return mixed An array, or a string when a pattern has broken the JSON syntax
+     */
+    private function maskStructure(array $data): mixed
+    {
+        $steps = $this->maskItems($data, 0, $this->patterns) === $data
+            ? [$this->patterns]
+            : array_chunk($this->patterns, 1, true);
+        $result = $data;
+
+        foreach ($steps as $patterns) {
+            if (!is_array($result)) {
+                $result = $this->core->applyPatterns((string) $result, $patterns);
+                continue;
+            }
+
+            $result = $this->maskItems($result, 0, $patterns);
+            $json = (string) json_encode($result, self::JSON_FLAGS);
+            $maskedJson = $this->core->applyPatterns($json, $patterns);
+
+            if ($maskedJson !== $json) {
+                $result = $this->preserveValueType($data, $maskedJson);
             }
         }
 
@@ -164,26 +221,28 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
     }
 
     /**
-     * Check if a string contains any pattern matches.
+     * Mask the strings, numbers and objects in an array.
      *
-     * @param string $value The string to check
-     * @return bool True if any patterns match
+     * @param array<mixed> $data
+     * @param array<string, string> $patterns
+     * @return array<mixed>
      */
-    private function hasPatternMatches(string $value): bool
+    private function maskItems(array $data, int $depth, array $patterns): array
     {
-        foreach (array_keys($this->patterns) as $pattern) {
-            try {
-                /** @psalm-suppress ArgumentTypeCoercion - Pattern validated during construction */
-                if (preg_match($pattern, $value) === 1) {
-                    return true;
-                }
-            } catch (Error) {
-                // Skip invalid patterns during matching
-                continue;
-            }
+        if ($data !== [] && $depth >= self::MAX_DEPTH) {
+            return [MaskConstants::MASK_REDACTED];
         }
 
-        return false;
+        return array_map(fn(mixed $item): mixed => match (true) {
+            is_array($item) => $this->maskItems($item, $depth + 1, $patterns),
+            is_object($item) => (new ObjectMasker())->mask(
+                $item,
+                fn(string $text): string => $this->core->applyPatterns($text, $patterns),
+                fn(array $plain): array => $this->maskItems($plain, $depth + 1, $patterns)
+            ),
+            is_string($item), is_int($item), is_float($item) => $this->maskScalar($item, $patterns),
+            default => $item,
+        }, $data);
     }
 
     /**
@@ -241,8 +300,10 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
             '/\([^)]*\*[^)]*\)\{[0-9,]+\}/',    // (x*){n,m}
             '/\(\.\*\s*\|\s*\.\*\)/',           // (.*|.*) - identical alternations
             '/\(\.\+\s*\|\s*\.\+\)/',           // (.+|.+) - identical alternations
-            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\*/', // Multiple overlapping alternations with *
-            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\+/', // Multiple overlapping alternations with +
+            // Multiple overlapping alternations with *
+            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\*/',
+            // Multiple overlapping alternations with +
+            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\+/',
         ];
         return array_any(
             $riskyPatterns,

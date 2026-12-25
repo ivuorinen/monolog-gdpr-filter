@@ -46,7 +46,7 @@ final class PluginAwareProcessorTest extends TestCase
         };
 
         $processor = GdprProcessorBuilder::create()
-            ->addPattern('/TEST/', MaskConstants::MASK_BRACKETS)
+            ->addPattern('/TEST/', TestConstants::MASK_MASKED_BRACKETS)
             ->addPlugin($plugin)
             ->buildWithPlugins();
 
@@ -288,7 +288,10 @@ final class PluginAwareProcessorTest extends TestCase
 
         $result = $processor->recursiveMask(['key' => TestConstants::VALUE_TEST]);
 
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $result['key']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $result['key']
+        );
     }
 
     public function testSetAuditLoggerDelegates(): void

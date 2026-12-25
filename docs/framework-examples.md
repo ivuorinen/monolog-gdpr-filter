@@ -25,6 +25,7 @@ use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Monolog\Level;
 use Monolog\LogRecord;
 use DateTimeImmutable;
+use Stringable;
 
 class GdprFileLog extends FileLog
 {
@@ -42,13 +43,13 @@ class GdprFileLog extends FileLog
         $this->gdprProcessor = new GdprProcessor($patterns);
     }
 
-    public function log($level, string $message, array $context = []): void
+    public function log($level, Stringable|string $message, array $context = []): void
     {
         $record = new LogRecord(
             datetime: new DateTimeImmutable(),
             channel: 'app',
             level: $this->convertLevel($level),
-            message: $message,
+            message: (string) $message,
             context: $context
         );
 
@@ -106,6 +107,7 @@ use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Monolog\Level;
 use Monolog\LogRecord;
 use DateTimeImmutable;
+use Stringable;
 
 class GdprLogger extends Logger
 {
@@ -122,7 +124,7 @@ class GdprLogger extends Logger
         $this->gdprProcessor = new GdprProcessor($patterns);
     }
 
-    public function log($level, $message, array $context = []): bool
+    public function log($level, string|Stringable $message, array $context = []): void
     {
         $record = new LogRecord(
             datetime: new DateTimeImmutable(),
@@ -134,7 +136,7 @@ class GdprLogger extends Logger
 
         $processed = ($this->gdprProcessor)($record);
 
-        return parent::log($level, $processed->message, $processed->context);
+        parent::log($level, $processed->message, $processed->context);
     }
 
     private function mapLevel(mixed $level): Level
@@ -275,6 +277,8 @@ Create `components/GdprFileTarget.php`:
 
 namespace app\components;
 
+use Throwable;
+use yii\helpers\VarDumper;
 use yii\log\FileTarget;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Monolog\Level;
@@ -305,7 +309,11 @@ class GdprFileTarget extends FileTarget
                 datetime: new DateTimeImmutable('@' . $timestamp),
                 channel: $category,
                 level: Level::Info,
-                message: is_string($text) ? $text : json_encode($text) ?: '',
+                message: match (true) {
+                    is_string($text) => $text,
+                    $text instanceof Throwable => (string) $text,
+                    default => VarDumper::export($text),
+                },
                 context: []
             );
 
@@ -346,12 +354,16 @@ class GdprLoggingMiddleware implements MiddlewareInterface
         ServerRequestInterface $request,
         RequestHandlerInterface $handler
     ): ResponseInterface {
-        // Log request (with GDPR filtering applied via decorator)
-        $this->logger->info('Request received', [
+        // Masked here, so the entry is safe whichever logger is injected. Patterns do not know what
+        // a password looks like. List such fields in $fieldPaths of a processor that masks records.
+        $this->logger->info('Request received', $this->gdprProcessor->recursiveMask([
             'method' => $request->getMethod(),
-            'uri' => (string) $request->getUri(),
-            'body' => $request->getParsedBody(),
-        ]);
+            'uri' => rawurldecode((string) $request->getUri()),
+            'body' => array_diff_key(
+                (array) $request->getParsedBody(),
+                array_flip(['password', 'password_confirmation', 'token'])
+            ),
+        ]));
 
         $response = $handler->handle($request);
 

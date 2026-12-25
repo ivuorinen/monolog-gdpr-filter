@@ -179,8 +179,12 @@ final class FieldPathMaskingStrategyEnhancedTest extends TestCase
         $record = $this->createLogRecord('Test');
 
         // Pattern should match
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record));
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_PASSWORD, $record));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_PASSWORD, $record)
+        );
         $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $record));
     }
 
@@ -194,11 +198,19 @@ final class FieldPathMaskingStrategyEnhancedTest extends TestCase
         $record = $this->createLogRecord('Test');
 
         // Exact match should take precedence
-        $result = $strategy->mask(TestConstants::EMAIL_TEST, TestConstants::FIELD_USER_EMAIL, $record);
+        $result = $strategy->mask(
+            TestConstants::EMAIL_TEST,
+            TestConstants::FIELD_USER_EMAIL,
+            $record
+        );
         $this->assertSame('EXACT', $result);
 
         // Pattern should still match other paths
-        $result = $strategy->mask(TestConstants::CONTEXT_PASSWORD, TestConstants::FIELD_USER_PASSWORD, $record);
+        $result = $strategy->mask(
+            TestConstants::CONTEXT_PASSWORD,
+            TestConstants::FIELD_USER_PASSWORD,
+            $record
+        );
         $this->assertSame('PATTERN', $result);
     }
 

@@ -14,21 +14,7 @@ use Ivuorinen\MonologGdprFilter\RateLimiter;
  */
 class RateLimiterTest extends TestCase
 {
-    #[\Override]
-    protected function setUp(): void
-    {
-        parent::setUp();
-        // Clear rate limiter state before each test
-        RateLimiter::clearAll();
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clean up after each test
-        RateLimiter::clearAll();
-        parent::tearDown();
-    }
+    use TestHelpers;
 
     public function testBasicRateLimiting(): void
     {
@@ -61,20 +47,16 @@ class RateLimiterTest extends TestCase
 
     public function testSlidingWindow(): void
     {
-        $rateLimiter = new RateLimiter(2, 2); // 2 requests per 2 seconds
+        $rateLimiter = new RateLimiter(2, 60);
         $key = 'test_key';
 
-        // Use up the limit
         $this->assertTrue($rateLimiter->isAllowed($key));
+        $this->letTimePass($rateLimiter, 40);
         $this->assertTrue($rateLimiter->isAllowed($key));
         $this->assertFalse($rateLimiter->isAllowed($key));
 
-        // Wait for window to slide (simulate time passage)
-        // In a real scenario, we'd wait, but for testing we'll manipulate the internal state
-        sleep(3); // Wait longer than the window
-
-        // Now requests should be allowed again
-        $this->assertTrue($rateLimiter->isAllowed($key));
+        // Only the first request has left the window
+        $this->letTimePass($rateLimiter, 20);
         $this->assertTrue($rateLimiter->isAllowed($key));
         $this->assertFalse($rateLimiter->isAllowed($key));
     }
@@ -115,41 +97,27 @@ class RateLimiterTest extends TestCase
 
         // Initial stats
         $stats = $rateLimiter->getStats($key);
-        $this->assertEquals(0, $stats['current_requests']);
-        $this->assertEquals(5, $stats['remaining_requests']);
-        $this->assertEquals(0, $stats['time_until_reset']);
+        $this->assertSame(0, $stats['current_requests']);
+        $this->assertSame(5, $stats['remaining_requests']);
+        $this->assertSame(0, $stats['time_until_reset']);
 
         // After using some requests
         $rateLimiter->isAllowed($key);
         $rateLimiter->isAllowed($key);
 
         $stats = $rateLimiter->getStats($key);
-        $this->assertEquals(2, $stats['current_requests']);
-        $this->assertEquals(3, $stats['remaining_requests']);
+        $this->assertSame(2, $stats['current_requests']);
+        $this->assertSame(3, $stats['remaining_requests']);
         $this->assertGreaterThan(0, $stats['time_until_reset']);
-    }
-
-    public function testClearAll(): void
-    {
-        $rateLimiter = new RateLimiter(1, 60);
-        $key = 'test_key';
-
-        // Use up the limit
-        $this->assertTrue($rateLimiter->isAllowed($key));
-        $this->assertFalse($rateLimiter->isAllowed($key));
-
-        // Clear all data
-        RateLimiter::clearAll();
-
-        // Should be able to make requests again
-        $this->assertTrue($rateLimiter->isAllowed($key));
     }
 
     public function testZeroLimit(): void
     {
         // Test that zero max requests throws an exception due to validation
         $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains('Maximum requests must be a positive integer, got: 0');
+        $this->expectExceptionMessageIsOrContains(
+            'Maximum requests must be a positive integer, got: 0'
+        );
 
         new RateLimiter(0, 60);
     }
@@ -193,20 +161,9 @@ class RateLimiterTest extends TestCase
         // Verify stats for each key
         foreach ($keys as $key) {
             $stats = $rateLimiter->getStats($key);
-            $this->assertEquals(3, $stats['current_requests']);
-            $this->assertEquals(0, $stats['remaining_requests']);
+            $this->assertSame(3, $stats['current_requests']);
+            $this->assertSame(0, $stats['remaining_requests']);
         }
-    }
-
-    public function testEdgeCaseEmptyKey(): void
-    {
-        $rateLimiter = new RateLimiter(2, 60);
-
-        // Empty string key should throw validation exception
-        $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains(TestConstants::ERROR_RATE_LIMIT_KEY_EMPTY);
-
-        $rateLimiter->isAllowed('');
     }
 
     public function testVeryShortWindow(): void
@@ -215,11 +172,16 @@ class RateLimiterTest extends TestCase
         $key = 'short_window';
 
         $this->assertTrue($rateLimiter->isAllowed($key));
-        $this->assertFalse($rateLimiter->isAllowed($key));
-
-        // Wait for the window to expire
-        sleep(2);
-
+        $this->letTimePass($rateLimiter, 1);
         $this->assertTrue($rateLimiter->isAllowed($key));
+    }
+
+    /**
+     * The counters were static, so limiters with different limits spent each other's budget.
+     */
+    public function testLimitersCountSeparately(): void
+    {
+        $this->assertTrue((new RateLimiter(1, 60))->isAllowed('key'));
+        $this->assertTrue((new RateLimiter(1, 60))->isAllowed('key'));
     }
 }

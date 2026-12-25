@@ -11,17 +11,15 @@ namespace Tests;
 
 use Tests\TestConstants;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
-use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\RateLimiter;
-use Ivuorinen\MonologGdprFilter\PatternValidator;
 use Ivuorinen\MonologGdprFilter\Plugins\AbstractMaskingPlugin;
 use DateTimeImmutable;
-use Monolog\JsonSerializableDateTimeImmutable;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
-use ReflectionMethod;
+use ReflectionProperty;
+use SplQueue;
 use Stringable;
 
 trait TestHelpers
@@ -40,17 +38,6 @@ trait TestHelpers
 
     // Additional test data constants (referencing TestConstants)
     public const string TEST_US_SSN = TestConstants::SSN_US;
-    public const string TEST_CREDIT_CARD_FORMATTED = TestConstants::CC_FORMATTED;
-    public const string TEST_PHONE_US = TestConstants::PHONE_US;
-    public const string TEST_PHONE_INTL = TestConstants::PHONE_INTL;
-    public const string TEST_IP_ADDRESS = TestConstants::IP_ADDRESS_ALT;
-    public const string TEST_IBAN = TestConstants::IBAN_FI_COMPACT;
-    public const string TEST_IBAN_FORMATTED = TestConstants::IBAN_FI;
-    public const string TEST_MAC_ADDRESS = TestConstants::MAC_ADDRESS;
-    public const string TEST_BEARER_TOKEN = TestConstants::BEARER_TOKEN;
-    public const string TEST_API_KEY = TestConstants::API_KEY_TEST;
-    public const string TEST_PASSPORT = TestConstants::PASSPORT;
-    public const string TEST_DOB = TestConstants::DOB;
 
     /**
      * @source \Monolog\LogRecord::__construct
@@ -62,7 +49,7 @@ trait TestHelpers
         string|Stringable $message = "test",
         array $context = [],
         string $channel = "test",
-        DateTimeImmutable $datetime = new JsonSerializableDateTimeImmutable(true),
+        DateTimeImmutable $datetime = new DateTimeImmutable(),
         array $extra = [],
     ): LogRecord {
         return new LogRecord(
@@ -73,30 +60,6 @@ trait TestHelpers
             context: $context,
             extra: $extra,
         );
-    }
-
-    protected function getReflection(
-        object|string $object,
-        string $methodName = '',
-    ): ReflectionMethod {
-        if (($methodName === '' || $methodName === '0') && is_string($object)) {
-            $method = new ReflectionMethod($object);
-        } else {
-            $method = new ReflectionMethod($object, $methodName);
-        }
-        return $method;
-    }
-
-    /**
-     * Returns a reflection of the given class.
-     *
-     * @api
-     * @noinspection PhpUnused
-     */
-    protected function noOperation(): void
-    {
-        // This method intentionally left blank.
-        // It can be used to indicate a no-operation in tests.
     }
 
     /**
@@ -153,30 +116,6 @@ trait TestHelpers
     }
 
     /**
-     * Create a GdprProcessor with default patterns.
-     *
-     * @param array<string, \Ivuorinen\MonologGdprFilter\FieldMaskConfig|string> $fieldPaths
-     * @param array<string, callable> $customCallbacks
-     */
-    protected function createProcessorWithDefaults(
-        array $fieldPaths = [],
-        array $customCallbacks = []
-    ): GdprProcessor {
-        return new GdprProcessor(
-            DefaultPatterns::get(),
-            $fieldPaths,
-            $customCallbacks
-        );
-    }
-
-    /**
-     * Create an audit logger that stores calls in an array.
-     *
-     * @param array<array{path: string, original: mixed, masked: mixed}> $storage
-     *
-     * @psalm-return \Closure(string, mixed, mixed):void
-     */
-    /**
      * Build a masking plugin whose only distinguishing feature is its name.
      *
      * Most plugin tests only need "a plugin called X"; defining an anonymous class
@@ -201,6 +140,8 @@ trait TestHelpers
     }
 
     /**
+     * Create an audit logger that stores calls in an array.
+     *
      * @param list<array{path: string, original: mixed, masked: mixed}> $storage
      */
     protected function createAuditLogger(array &$storage): \Closure
@@ -215,97 +156,20 @@ trait TestHelpers
     }
 
     /**
-     * Clear RateLimiter state for clean tests.
+     * Make the requests of a rate limiter older, so that a test does not have to wait.
      */
-    protected function clearRateLimiter(): void
+    protected function letTimePass(RateLimiter $limiter, int $seconds): void
     {
-        RateLimiter::clearAll();
-    }
+        $requests = new ReflectionProperty(RateLimiter::class, 'requests');
+        $older = static function (SplQueue $timestamps) use ($seconds): SplQueue {
+            $queue = new SplQueue();
+            foreach ($timestamps as $timestamp) {
+                $queue->enqueue((int) $timestamp - $seconds);
+            }
 
-    /**
-     * Clear PatternValidator cache for clean tests.
-     */
-    protected function clearPatternCache(): void
-    {
-        /** @psalm-suppress DeprecatedMethod - Test helper for deprecated cache API */
-        PatternValidator::clearCache();
-    }
+            return $queue;
+        };
 
-    /**
-     * Get common test pattern for email masking.
-     *
-     * @return array<string, string>
-     */
-    protected function getEmailPattern(): array
-    {
-        return [TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL];
-    }
-
-    /**
-     * Get common test pattern for SSN masking.
-     *
-     * @return array<string, string>
-     */
-    protected function getSsnPattern(): array
-    {
-        return ['/\b\d{3}-\d{2}-\d{4}\b/' => MaskConstants::MASK_SSN];
-    }
-
-    /**
-     * Get common test pattern for credit card masking.
-     *
-     * @return array<string, string>
-     */
-    protected function getCreditCardPattern(): array
-    {
-        return ['/\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b/' => MaskConstants::MASK_CARD];
-    }
-
-    /**
-     * Get all common test patterns.
-     *
-     * @return array<string, string>
-     */
-    protected function getCommonPatterns(): array
-    {
-        return array_merge(
-            $this->getEmailPattern(),
-            $this->getSsnPattern(),
-            $this->getCreditCardPattern()
-        );
-    }
-
-    /**
-     * Assert that a message contains masked value and not original.
-     */
-    protected function assertMasked(
-        string $maskedValue,
-        string $originalValue,
-        string $actualMessage
-    ): void {
-        $this->assertStringContainsString($maskedValue, $actualMessage);
-        $this->assertStringNotContainsString($originalValue, $actualMessage);
-    }
-
-    /**
-     * Measure execution time and memory of a callable.
-     *
-     * @return array{duration_ms: float, memory_kb: float, result: mixed}
-     */
-    protected function measurePerformance(callable $callable): array
-    {
-        $startTime = microtime(true);
-        $startMemory = memory_get_usage(true);
-
-        $result = $callable();
-
-        $endTime = microtime(true);
-        $endMemory = memory_get_usage(true);
-
-        return [
-            'duration_ms' => ($endTime - $startTime) * 1000.0,
-            'memory_kb' => ((float) $endMemory - (float) $startMemory) / 1024.0,
-            'result' => $result,
-        ];
+        $requests->setValue($limiter, array_map($older, $requests->getValue($limiter)));
     }
 }

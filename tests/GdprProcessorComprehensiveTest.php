@@ -7,13 +7,11 @@ namespace Tests;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
-/**
- * @psalm-suppress DeprecatedMethod - Tests for deprecated audit logger methods
- */
 #[CoversClass(GdprProcessor::class)]
 final class GdprProcessorComprehensiveTest extends TestCase
 {
@@ -59,16 +57,16 @@ final class GdprProcessorComprehensiveTest extends TestCase
     {
         $processor = new GdprProcessor(
             patterns: [
-                TestConstants::PATTERN_SSN_FORMAT => Mask::MASK_SSN_PATTERN,
-                '/[a-z]+@[a-z]+\.[a-z]+/' => Mask::MASK_EMAIL_PATTERN,
+                TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
+                '/[a-z]+@[a-z]+\.[a-z]+/' => TestConstants::MASK_EMAIL_PATTERN,
             ]
         );
 
         $message = 'SSN: ' . TestConstants::SSN_US . ', Email: ' . TestConstants::EMAIL_TEST;
         $result = $processor->maskMessage($message);
 
-        $this->assertStringContainsString(Mask::MASK_SSN_PATTERN, $result);
-        $this->assertStringContainsString(Mask::MASK_EMAIL_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_SSN_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_EMAIL_PATTERN, $result);
         $this->assertStringNotContainsString(TestConstants::SSN_US, $result);
         $this->assertStringNotContainsString(TestConstants::EMAIL_TEST, $result);
     }
@@ -172,12 +170,11 @@ final class GdprProcessorComprehensiveTest extends TestCase
         ]);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidatePatternsArrayWithValidPatterns(): void
     {
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
-        $this->expectNotToPerformAssertions();
-
         // Should not throw exception
         GdprProcessor::validatePatternsArray([
             TestConstants::PATTERN_DIGITS => Mask::MASK_MASKED,

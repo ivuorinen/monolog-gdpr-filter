@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Throwable;
 
@@ -22,7 +22,7 @@ class ContextProcessor
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
      * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
-     * @param \Closure(string):string $regexProcessor Function to process strings with regex patterns
+     * @param \Closure(string):string $regexProcessor Masks a string with the patterns
      */
     public function __construct(
         private readonly array $fieldPaths,
@@ -35,11 +35,11 @@ class ContextProcessor
     /**
      * Mask field paths in the context using the configured field masks.
      *
-     * @param ArrayAccessorInterface $accessor
+     * @param DotArrayAccessor $accessor
      * @return string[] Array of processed field paths
      * @psalm-return list<string>
      */
-    public function maskFieldPaths(ArrayAccessorInterface $accessor): array
+    public function maskFieldPaths(DotArrayAccessor $accessor): array
     {
         $processedFields = [];
         foreach ($this->fieldPaths as $path => $config) {
@@ -59,7 +59,7 @@ class ContextProcessor
             $masked = $action['masked'];
             if ($masked !== null && $masked !== $value) {
                 $accessor->set($path, $masked);
-                $this->logAudit($path, $value, $masked);
+                $this->logAudit($path, $value, $this->auditText($masked));
             }
 
             $processedFields[] = $path;
@@ -71,15 +71,17 @@ class ContextProcessor
     /**
      * Process custom callbacks on context fields.
      *
-     * @param ArrayAccessorInterface $accessor
+     * @param DotArrayAccessor $accessor
      * @param list<string> $alreadyProcessed Paths already handled by maskFieldPaths(),
      *                                       which runs the callback itself for any path
      *                                       configured in both places.
      * @return string[] Array of processed field paths
      * @psalm-return list<string>
      */
-    public function processCustomCallbacks(ArrayAccessorInterface $accessor, array $alreadyProcessed = []): array
-    {
+    public function processCustomCallbacks(
+        DotArrayAccessor $accessor,
+        array $alreadyProcessed = []
+    ): array {
         $processedFields = [];
         foreach ($this->customCallbacks as $path => $callback) {
             if (!$accessor->has($path) || in_array($path, $alreadyProcessed, true)) {
@@ -89,19 +91,23 @@ class ContextProcessor
             $value = $accessor->get($path);
             try {
                 $masked = $callback($value);
-                if ($masked !== $value) {
-                    $accessor->set($path, $masked);
-                    $this->logAudit($path, $value, $masked);
-                }
-
-                $processedFields[] = $path;
             } catch (Throwable $e) {
-                // Log callback error but continue processing
+                // Log callback error but continue processing. The field was meant to be masked,
+                // and the patterns skip processed fields, so the value must not stay as it is.
                 $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
                 $errorMsg = 'Callback failed: ' . $sanitized;
+                $accessor->set($path, Mask::MASK_REDACTED);
                 $this->logAudit($path . '_callback_error', $value, $errorMsg);
                 $processedFields[] = $path;
+                continue;
             }
+
+            if ($masked !== $value) {
+                $accessor->set($path, $masked);
+                $this->logAudit($path, $value, $this->auditText($masked));
+            }
+
+            $processedFields[] = $path;
         }
 
         return $processedFields;
@@ -116,8 +122,11 @@ class ContextProcessor
      *
      * @return (bool|null|string)[]
      */
-    public function maskValue(string $path, mixed $value, FieldMaskConfig|string|null $config): array
-    {
+    public function maskValue(
+        string $path,
+        mixed $value,
+        FieldMaskConfig|string|null $config
+    ): array {
         $result = ['masked' => null, 'remove' => false];
         if (array_key_exists($path, $this->customCallbacks)) {
             $callback = $this->customCallbacks[$path];
@@ -127,8 +136,12 @@ class ContextProcessor
             } catch (Throwable $e) {
                 // A throwing callback must not abort logging; mirror processCustomCallbacks.
                 $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
-                $this->logAudit($path . '_callback_error', $value, 'Callback failed: ' . $sanitized);
-                $result['masked'] = null;
+                $this->logAudit(
+                    $path . '_callback_error',
+                    $value,
+                    'Callback failed: ' . $sanitized
+                );
+                $result['masked'] = $this->replacementFor($config) ?? Mask::MASK_REDACTED;
             }
 
             return $result;
@@ -144,7 +157,9 @@ class ContextProcessor
                     $result['remove'] = true;
                     break;
                 case FieldMaskConfig::REPLACE:
-                    $result['masked'] = $config->replacement;
+                    // The constructor accepts a rule without a replacement. Returning null here
+                    // would leave the value unmasked while the path counts as processed.
+                    $result['masked'] = $config->replacement ?? Mask::MASK_MASKED;
                     break;
                 default:
                     // Return the type as string for unknown types
@@ -157,6 +172,18 @@ class ContextProcessor
         }
 
         return $result;
+    }
+
+    /**
+     * Get the fixed replacement of a field rule, if it has one.
+     */
+    private function replacementFor(FieldMaskConfig|string|null $config): ?string
+    {
+        if ($config instanceof FieldMaskConfig) {
+            return $config->type === FieldMaskConfig::REPLACE ? $config->replacement : null;
+        }
+
+        return $config;
     }
 
     /**
@@ -213,6 +240,14 @@ class ContextProcessor
     }
 
     /**
+     * Write the result of a callback as text. Callbacks should return a string, but not all do.
+     */
+    private function auditText(mixed $masked): ?string
+    {
+        return $masked === null || is_string($masked) ? $masked : $this->encodeForMasking($masked);
+    }
+
+    /**
      * Audit logger helper.
      *
      * @param string      $path     Dot-notation path of the field
@@ -225,15 +260,5 @@ class ContextProcessor
             // Only log if the value was actually changed
             call_user_func($this->auditLogger, $path, $original, $masked);
         }
-    }
-
-    /**
-     * Set the audit logger callable.
-     *
-     * @param callable(string,mixed,mixed):void|null $auditLogger
-     */
-    public function setAuditLogger(?callable $auditLogger): void
-    {
-        $this->auditLogger = $auditLogger;
     }
 }

@@ -36,7 +36,7 @@ final class FieldPathMaskingStrategyTest extends TestCase
     public function constructorAcceptsFieldConfigsArray(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
             TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
         ]);
 
@@ -113,7 +113,7 @@ final class FieldPathMaskingStrategyTest extends TestCase
     #[Test]
     public function maskAppliesStringReplacement(): void
     {
-        $config = [TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN];
+        $config = [TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN];
         $strategy = new FieldPathMaskingStrategy($config);
 
         $result = $strategy->mask(
@@ -122,15 +122,21 @@ final class FieldPathMaskingStrategyTest extends TestCase
             $this->logRecord
         );
 
-        $this->assertSame(MaskConstants::MASK_EMAIL_PATTERN, $result);
+        $this->assertSame(TestConstants::MASK_EMAIL_PATTERN, $result);
     }
 
     #[Test]
     public function maskAppliesRemovalConfig(): void
     {
-        $strategy = new FieldPathMaskingStrategy([TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]);
+        $strategy = new FieldPathMaskingStrategy([
+            TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
+        ]);
 
-        $result = $strategy->mask('secretpass', TestConstants::FIELD_USER_PASSWORD, $this->logRecord);
+        $result = $strategy->mask(
+            'secretpass',
+            TestConstants::FIELD_USER_PASSWORD,
+            $this->logRecord
+        );
 
         $this->assertNull($result);
     }
@@ -140,23 +146,33 @@ final class FieldPathMaskingStrategyTest extends TestCase
     {
         $ssnConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_SSN_FORMAT,
-            MaskConstants::MASK_SSN_PATTERN
+            TestConstants::MASK_SSN_PATTERN
         );
         $strategy = new FieldPathMaskingStrategy([TestConstants::FIELD_USER_SSN => $ssnConfig]);
 
-        $result = $strategy->mask(TestConstants::SSN_US, TestConstants::FIELD_USER_SSN, $this->logRecord);
+        $result = $strategy->mask(
+            TestConstants::SSN_US,
+            TestConstants::FIELD_USER_SSN,
+            $this->logRecord
+        );
 
-        $this->assertSame(MaskConstants::MASK_SSN_PATTERN, $result);
+        $this->assertSame(TestConstants::MASK_SSN_PATTERN, $result);
     }
 
     #[Test]
     public function maskAppliesStaticReplacementFromConfig(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS),
+            TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace(
+                TestConstants::MASK_REDACTED_BRACKETS
+            ),
         ]);
 
-        $result = $strategy->mask(TestConstants::NAME_FULL, TestConstants::FIELD_USER_NAME, $this->logRecord);
+        $result = $strategy->mask(
+            TestConstants::NAME_FULL,
+            TestConstants::FIELD_USER_NAME,
+            $this->logRecord
+        );
 
         $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $result);
     }
@@ -214,7 +230,10 @@ final class FieldPathMaskingStrategyTest extends TestCase
     public function maskThrowsExceptionOnRegexError(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            'user.field' => FieldMaskConfig::regexMask('/valid/', MaskConstants::MASK_BRACKETS),
+            'user.field' => FieldMaskConfig::regexMask(
+                '/valid/',
+                TestConstants::MASK_MASKED_BRACKETS
+            ),
         ]);
 
         // Create a resource which cannot be converted to string
@@ -236,11 +255,11 @@ final class FieldPathMaskingStrategyTest extends TestCase
     {
         $ssnConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_SSN_FORMAT,
-            MaskConstants::MASK_SSN_PATTERN
+            TestConstants::MASK_SSN_PATTERN
         );
 
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
             TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
             TestConstants::FIELD_USER_SSN => $ssnConfig,
         ]);
@@ -305,7 +324,7 @@ final class FieldPathMaskingStrategyTest extends TestCase
     public function getConfigurationReturnsFieldConfigsArray(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $config = $strategy->getConfiguration();
@@ -320,14 +339,14 @@ final class FieldPathMaskingStrategyTest extends TestCase
         $strategy = new FieldPathMaskingStrategy([
             'data' => FieldMaskConfig::regexMask(
                 TestConstants::PATTERN_EMAIL_FULL,
-                MaskConstants::MASK_EMAIL_PATTERN
+                TestConstants::MASK_EMAIL_PATTERN
             ),
         ]);
 
         $input = 'Contact us at support@example.com for help';
         $result = $strategy->mask($input, 'data', $this->logRecord);
 
-        $this->assertStringContainsString(MaskConstants::MASK_EMAIL_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_EMAIL_PATTERN, $result);
         $this->assertStringNotContainsString('support@example.com', $result);
     }
 
@@ -337,13 +356,26 @@ final class FieldPathMaskingStrategyTest extends TestCase
         $strategy = new FieldPathMaskingStrategy([
             TestConstants::FIELD_MESSAGE => FieldMaskConfig::regexMask(
                 TestConstants::PATTERN_SSN_FORMAT,
-                MaskConstants::MASK_SSN_PATTERN
+                TestConstants::MASK_SSN_PATTERN
             ),
         ]);
 
         $input = 'SSNs: 123-45-6789 and 987-65-4321';
         $result = $strategy->mask($input, TestConstants::FIELD_MESSAGE, $this->logRecord);
 
-        $this->assertSame('SSNs: ***-**-**** and ' . MaskConstants::MASK_SSN_PATTERN, $result);
+        $this->assertSame('SSNs: ***-**-**** and ' . TestConstants::MASK_SSN_PATTERN, $result);
+    }
+
+    #[Test]
+    public function aFieldPatternThatFailsDoesNotReturnTheValue(): void
+    {
+        $strategy = new FieldPathMaskingStrategy([
+            'card' => FieldMaskConfig::regexMask('/\d+/u', MaskConstants::MASK_CC),
+        ]);
+
+        $this->expectException(MaskingOperationFailedException::class);
+        $this->expectExceptionMessageIsOrContains('Regex replacement failed');
+
+        $strategy->mask("1234 \xC3\x28", 'card', $this->createLogRecord());
     }
 }

@@ -5,17 +5,15 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\ArrayAccessor;
 
 use Adbar\Dot;
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
 
 /**
- * ArrayAccessor implementation using Adbar\Dot library.
+ * Dot-notation access to an array.
  *
- * This class wraps the Adbar\Dot library to implement ArrayAccessorInterface,
- * allowing the library to be swapped without affecting consuming code.
+ * Wraps Adbar\Dot, because set() has to write a key with a dot in it where get() finds it.
  *
  * @api
  */
-final class DotArrayAccessor implements ArrayAccessorInterface
+final class DotArrayAccessor
 {
     /** @var Dot<array-key, mixed> */
     private readonly Dot $dot;
@@ -38,31 +36,74 @@ final class DotArrayAccessor implements ArrayAccessorInterface
         return new self($data);
     }
 
-    #[\Override]
     public function has(string $path): bool
     {
         return $this->dot->has($path);
     }
 
-    #[\Override]
     public function get(string $path, mixed $default = null): mixed
     {
         return $this->dot->get($path, $default);
     }
 
-    #[\Override]
+    /**
+     * Set a value where get() finds it.
+     *
+     * Dot reads the literal key "user.password" but always writes to the key "password" inside
+     * "user". The mask was then stored next to the value that it should have replaced. Flat keys
+     * like this are usual in ECS and OpenTelemetry data.
+     */
     public function set(string $path, mixed $value): void
     {
-        $this->dot->set($path, $value);
+        $data = self::withoutReferences($this->dot->all(), explode('.', $path));
+        $isFlat = array_key_exists($path, $data);
+
+        if ($isFlat) {
+            $data[$path] = $value;
+        }
+
+        $this->dot->setArray($data);
+
+        if (!$isFlat) {
+            $this->dot->set($path, $value);
+        }
     }
 
-    #[\Override]
     public function delete(string $path): void
     {
+        $data = self::withoutReferences($this->dot->all(), explode('.', $path));
+        $this->dot->setArray($data);
         $this->dot->delete($path);
     }
 
-    #[\Override]
+    /**
+     * Copy the arrays along a path, so that a change does not reach data of the caller.
+     *
+     * An item can be a reference. Dot writes through it, and a removed field was then missing in
+     * the application as well.
+     *
+     * @param array<array-key, mixed> $data
+     * @param list<string> $segments
+     * @return array<array-key, mixed>
+     */
+    private static function withoutReferences(array $data, array $segments): array
+    {
+        $copy = [];
+        foreach ($data as $key => $value) {
+            $copy[$key] = $value;
+        }
+
+        $segment = array_shift($segments);
+        if ($segment !== null && is_array($copy[$segment] ?? null)) {
+            $copy[$segment] = self::withoutReferences($copy[$segment], $segments);
+        }
+
+        return $copy;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function all(): array
     {
         return $this->dot->all();

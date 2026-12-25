@@ -40,7 +40,7 @@ class MaskingOperationFailedException extends GdprProcessorException
             'operation_type' => 'regex_masking',
             'pattern' => $pattern,
             'input_length' => strlen($input),
-            'input_preview' => substr($input, 0, 100) . (strlen($input) > 100 ? '...' : ''),
+            'input_preview' => self::describeValue($input),
             'reason' => $reason,
         ], 0, $previous);
     }
@@ -65,7 +65,7 @@ class MaskingOperationFailedException extends GdprProcessorException
             'operation_type' => 'field_path_masking',
             'field_path' => $fieldPath,
             'value_type' => gettype($value),
-            'value_preview' => self::getValuePreview($value),
+            'value_preview' => self::describeValue($value),
             'reason' => $reason,
         ], 0, $previous);
     }
@@ -90,7 +90,7 @@ class MaskingOperationFailedException extends GdprProcessorException
             'operation_type' => 'custom_callback',
             'field_path' => $fieldPath,
             'value_type' => gettype($value),
-            'value_preview' => self::getValuePreview($value),
+            'value_preview' => self::describeValue($value),
             'reason' => $reason,
         ], 0, $previous);
     }
@@ -115,7 +115,7 @@ class MaskingOperationFailedException extends GdprProcessorException
             'operation_type' => 'data_type_masking',
             'expected_type' => $dataType,
             'actual_type' => gettype($value),
-            'value_preview' => self::getValuePreview($value),
+            'value_preview' => self::describeValue($value),
             'reason' => $reason,
         ], 0, $previous);
     }
@@ -137,41 +137,39 @@ class MaskingOperationFailedException extends GdprProcessorException
         $message = 'JSON masking failed: ' . $reason;
 
         if ($jsonError !== 0) {
-            $jsonErrorMessage = json_last_error_msg();
-            $message .= sprintf(' (JSON Error: %s)', $jsonErrorMessage);
+            $message .= sprintf(' (JSON Error: %s)', self::jsonErrorText($jsonError));
         }
 
         return self::withContext($message, [
             'operation_type' => 'json_masking',
-            'json_preview' => substr($jsonString, 0, 200) . (strlen($jsonString) > 200 ? '...' : ''),
+            'json_preview' => self::describeValue($jsonString),
             'json_length' => strlen($jsonString),
             'reason' => $reason,
             'json_error' => $jsonError,
-            'json_error_message' => $jsonError !== 0 ? json_last_error_msg() : null,
+            'json_error_message' => $jsonError !== 0 ? self::jsonErrorText($jsonError) : null,
         ], 0, $previous);
     }
 
     /**
-     * Get a safe preview of a value for logging.
+     * Get the text for a JSON error code.
      *
-     * @param mixed $value The value to preview
-     * @return string Safe preview string
+     * json_last_error_msg() describes the latest JSON call in the process. By the time an exception
+     * is created, that is often a different one, and the text was "No error".
      */
-    private static function getValuePreview(mixed $value): string
+    private static function jsonErrorText(int $code): string
     {
-        if (is_string($value)) {
-            return substr($value, 0, 100) . (strlen($value) > 100 ? '...' : '');
-        }
-
-        if (is_array($value) || is_object($value)) {
-            $json = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
-            if ($json === false) {
-                return '[Unable to serialize]';
-            }
-
-            return substr($json, 0, 100) . (strlen($json) > 100 ? '...' : '');
-        }
-
-        return (string) $value;
+        return match ($code) {
+            JSON_ERROR_DEPTH => 'Maximum stack depth exceeded',
+            JSON_ERROR_STATE_MISMATCH => 'State mismatch (invalid or malformed JSON)',
+            JSON_ERROR_CTRL_CHAR => 'Control character error, possibly incorrectly encoded',
+            JSON_ERROR_SYNTAX => 'Syntax error',
+            JSON_ERROR_UTF8 => 'Malformed UTF-8 characters, possibly incorrectly encoded',
+            JSON_ERROR_RECURSION => 'Recursion detected',
+            JSON_ERROR_INF_OR_NAN => 'Inf and NaN cannot be JSON encoded',
+            JSON_ERROR_UNSUPPORTED_TYPE => 'Type is not supported',
+            JSON_ERROR_INVALID_PROPERTY_NAME => 'The decoded property name is invalid',
+            JSON_ERROR_UTF16 => 'Single unpaired high surrogate in Unicode escape',
+            default => sprintf('Unknown error %d', $code),
+        };
     }
 }

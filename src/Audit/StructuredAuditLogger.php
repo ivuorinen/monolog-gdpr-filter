@@ -16,11 +16,12 @@ use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
  */
 final class StructuredAuditLogger
 {
-    /** @var callable(string, mixed, mixed): void */
+    /** @var callable(string, mixed, mixed, mixed...): void */
     private $wrappedLogger;
 
     /**
-     * @param callable|RateLimitedAuditLogger $auditLogger Base logger to wrap
+     * @param callable|RateLimitedAuditLogger $auditLogger Base logger to wrap; called with path,
+     *                                                     original, masked and the context array
      * @param bool $includeTimestamp Whether to include timestamp in metadata
      * @param bool $includeDuration Whether to include operation duration
      */
@@ -45,6 +46,8 @@ final class StructuredAuditLogger
 
     /**
      * Log an audit entry with structured context.
+     *
+     * The wrapped logger receives the context as an array in its fourth argument.
      *
      * @param string $path The field path being masked
      * @param mixed $original The original value
@@ -76,15 +79,13 @@ final class StructuredAuditLogger
             }
         }
 
-        // Call the wrapped logger
-        // The wrapped logger may be a simple callable (3 params) or enhanced (4 params)
-        ($this->wrappedLogger)($path, $original, $masked);
-
-        // If we have context and the wrapped logger doesn't handle it,
-        // we store it separately (could be extended to log to a separate channel)
+        // A callable with three parameters ignores the fourth argument
         if ($enrichedContext instanceof AuditContext) {
-            $this->logContext($path, $enrichedContext);
+            ($this->wrappedLogger)($path, $original, $masked, $enrichedContext->toArray());
+            return;
         }
+
+        ($this->wrappedLogger)($path, $original, $masked);
     }
 
     /**
@@ -206,18 +207,6 @@ final class StructuredAuditLogger
     public function elapsed(float $startTime): float
     {
         return (microtime(true) - $startTime) * 1000.0;
-    }
-
-    /**
-     * Log structured context (for extended audit trails).
-     *
-     * Override this method to send context to a separate logging channel.
-     */
-    protected function logContext(string $path, AuditContext $context): void
-    {
-        // Default implementation does nothing extra
-        // Subclasses can override to log to a separate channel
-        unset($path, $context);
     }
 
     /**

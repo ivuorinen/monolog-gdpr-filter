@@ -7,8 +7,9 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+                Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #4c51bf 0%, #764ba2 100%);
             min-height: 100vh;
             padding: 20px;
         }
@@ -26,12 +27,11 @@
             margin-bottom: 10px;
         }
         header p {
-            opacity: 0.9;
             font-size: 1.1rem;
         }
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
             gap: 20px;
         }
         .card {
@@ -114,6 +114,7 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
         }
         .result-box {
+            display: block;
             background: #f8f9fa;
             padding: 15px;
             border-radius: 8px;
@@ -134,10 +135,12 @@
             border-left: 4px solid #38a169;
         }
         .patterns-list {
+            display: block;
             max-height: 250px;
             overflow-y: auto;
         }
         .pattern-item {
+            display: block;
             padding: 10px;
             border-bottom: 1px solid #f0f0f0;
             font-size: 12px;
@@ -155,55 +158,10 @@
             color: #553c9a;
             margin: 0 8px;
         }
-        .tabs {
-            display: flex;
-            gap: 5px;
-            margin-bottom: 15px;
-        }
-        .tab {
-            padding: 8px 16px;
-            background: #f0f0f0;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 13px;
-        }
-        .tab.active {
-            background: linear-gradient(135deg, #4c51bf 0%, #553c9a 100%);
-            color: #ffffff;
-        }
-        .highlight {
-            background: #fff3cd;
-            padding: 1px 4px;
-            border-radius: 3px;
-        }
-        .stat-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-            margin-top: 10px;
-        }
-        .stat-box {
-            text-align: center;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 8px;
-        }
-        .stat-box .value {
-            font-size: 24px;
-            font-weight: bold;
-            color: #667eea;
-        }
-        .stat-box .label {
-            font-size: 11px;
-            color: #888;
-            margin-top: 5px;
-        }
         footer {
             text-align: center;
             color: white;
             margin-top: 30px;
-            opacity: 0.8;
         }
         footer a {
             color: white;
@@ -250,33 +208,43 @@ IBAN: FI21 1234 5600 0007 85</textarea>
                     <button onclick="testPatterns()">Test Patterns</button>
                     <button onclick="testProcessor()">Test Full Processor</button>
                     <button onclick="testStrategies()">Test with Strategies</button>
-                    <button class="secondary" onclick="validatePatterns()">Validate Patterns</button>
+                    <button class="secondary"
+                        onclick="validatePatterns()">Validate Patterns</button>
                 </div>
             </div>
 
             <div class="card">
                 <h2>Masked Output</h2>
-                <div id="maskedOutput" class="result-box" role="status" aria-live="polite" aria-atomic="true">Masked output will appear here...</div>
+                <output id="maskedOutput" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Masked output will appear here...</output>
             </div>
 
             <div class="card">
                 <h2>Pattern Matches</h2>
-                <div id="matchesOutput" class="result-box" role="status" aria-live="polite" aria-atomic="true">Matches will appear here...</div>
+                <output id="matchesOutput" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Matches will appear here...</output>
             </div>
 
             <div class="card">
                 <h2>Default Patterns</h2>
-                <div id="defaultPatterns" class="patterns-list" role="status" aria-live="polite">Loading default patterns...</div>
+                <output id="defaultPatterns" class="patterns-list"
+                    aria-live="polite">Loading default patterns...</output>
             </div>
 
             <div class="card">
                 <h2>Audit Log</h2>
-                <div id="auditLog" class="result-box" role="status" aria-live="polite" aria-atomic="true">Audit log entries will appear here...</div>
+                <output id="auditLog" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Audit log entries will appear here...</output>
             </div>
 
             <div class="card" style="grid-column: 1 / -1;">
                 <h2>Full Results</h2>
-                <div id="fullResults" class="result-box" role="status" aria-live="polite" aria-atomic="true">Complete results will appear here...</div>
+                <output id="fullResults" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Complete results will appear here...</output>
             </div>
         </div>
 
@@ -450,11 +418,11 @@ IBAN: FI21 1234 5600 0007 85</textarea>
                     const container = document.getElementById('defaultPatterns');
                     container.innerHTML = Object.entries(result.patterns)
                         .map(([pattern, replacement]) =>
-                            `<div class="pattern-item">
+                            `<span class="pattern-item">
                                 <code>${escapeHtml(pattern)}</code>
                                 <span class="arrow">→</span>
                                 <code>${escapeHtml(replacement)}</code>
-                            </div>`
+                            </span>`
                         ).join('');
                 }
             } catch (error) {

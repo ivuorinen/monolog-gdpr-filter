@@ -1,11 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Ivuorinen\MonologGdprFilter;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
+use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
-use Ivuorinen\MonologGdprFilter\Factory\AuditLoggerFactory;
 use Closure;
 use Throwable;
 use Monolog\LogRecord;
@@ -24,23 +25,17 @@ class GdprProcessor implements ProcessorInterface
     private readonly MaskingOrchestrator $orchestrator;
 
     /**
-     * @var callable(string,mixed,mixed):void|null
-     */
-    private $auditLogger;
-
-    /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback(value): string
+     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Opt. audit logger callback:
      *                                   fn(string $path, mixed $original, mixed $masked)
      * @param int $maxDepth Maximum recursion depth for nested structures (default: 100)
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
      * @param array<string,callable(LogRecord):bool> $conditionalRules Conditional masking rules:
      *                                   rule_name => condition_callback
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
      *
-     * @throws \InvalidArgumentException When any parameter is invalid
+     * @throws InvalidConfigurationException When any parameter is invalid
      */
     public function __construct(
         array $patterns,
@@ -49,11 +44,8 @@ class GdprProcessor implements ProcessorInterface
         $auditLogger = null,
         int $maxDepth = 100,
         array $dataTypeMasks = [],
-        private readonly array $conditionalRules = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
+        private readonly array $conditionalRules = []
     ) {
-        $this->auditLogger = $auditLogger;
-
         // Validate all constructor parameters using InputValidator
         InputValidator::validateAll(
             $patterns,
@@ -65,9 +57,6 @@ class GdprProcessor implements ProcessorInterface
             $conditionalRules
         );
 
-        // Pre-validate and cache patterns for better performance
-        new PatternValidator()->cacheAllPatterns($patterns);
-
         // Create orchestrator to handle actual masking work
         $this->orchestrator = new MaskingOrchestrator(
             $patterns,
@@ -75,9 +64,41 @@ class GdprProcessor implements ProcessorInterface
             $customCallbacks,
             $auditLogger,
             $maxDepth,
-            $dataTypeMasks,
-            $arrayAccessorFactory
+            $dataTypeMasks
         );
+    }
+
+    /**
+     * Mask a field with the patterns of the processor.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::useProcessorPatterns() instead')]
+    public static function maskWithRegex(): FieldMaskConfig
+    {
+        return FieldMaskConfig::useProcessorPatterns();
+    }
+
+    /**
+     * Remove a field from the context.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::remove() instead')]
+    public static function removeField(): FieldMaskConfig
+    {
+        return FieldMaskConfig::remove();
+    }
+
+    /**
+     * Replace the value of a field with a fixed text.
+     *
+     * Version 1.0.0 documents this method, so it stays for configurations written for that version.
+     */
+    #[\Deprecated(message: 'Use FieldMaskConfig::replace() instead')]
+    public static function replaceWith(string $replacement): FieldMaskConfig
+    {
+        return FieldMaskConfig::replace($replacement);
     }
 
     /**
@@ -86,38 +107,57 @@ class GdprProcessor implements ProcessorInterface
      * @param callable(string,mixed,mixed):void $auditLogger The underlying audit logger
      * @param string $profile Rate limiting profile: 'strict', 'default', 'relaxed', or 'testing'
      */
-    #[\Deprecated(message: 'Use AuditLoggerFactory::create()->createRateLimited() instead')]
     public static function createRateLimitedAuditLogger(
         callable $auditLogger,
         string $profile = 'default'
     ): RateLimitedAuditLogger {
-        return AuditLoggerFactory::create()->createRateLimited($auditLogger, $profile);
+        return RateLimitedAuditLogger::create($auditLogger, $profile);
     }
 
     /**
      * Create a simple audit logger that logs to an array (useful for testing).
      *
      * @param array<array-key, mixed> $logStorage Reference to array for storing logs
-     * @psalm-param array<array{path: string, original: mixed, masked: mixed}> $logStorage
-     * @psalm-param-out array<array{path: string, original: mixed, masked: mixed, timestamp: int<1, max>}> $logStorage
+     * @psalm-param array<array{
+     *     path: string, original: mixed, masked: mixed, timestamp?: int
+     * }> $logStorage
+     * @psalm-param-out array<array{
+     *     path: string, original: mixed, masked: mixed, timestamp?: int
+     * }> $logStorage
      * @phpstan-param-out array<array-key, mixed> $logStorage
      * @param bool $rateLimited Whether to apply rate limiting (default: false for testing)
      *
      * @psalm-return RateLimitedAuditLogger|Closure(string, mixed, mixed):void
      */
-    #[\Deprecated(message: 'Use AuditLoggerFactory::create()->createArrayLogger() instead')]
     public static function createArrayAuditLogger(
         array &$logStorage,
         bool $rateLimited = false
     ): Closure|RateLimitedAuditLogger {
-        return AuditLoggerFactory::create()->createArrayLogger($logStorage, $rateLimited);
+        $logger = static function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$logStorage): void {
+            $logStorage[] = [
+                'path' => $path,
+                'original' => $original,
+                'masked' => $masked,
+                'timestamp' => time(),
+            ];
+        };
+
+        return $rateLimited ? RateLimitedAuditLogger::create($logger, 'testing') : $logger;
     }
 
     /**
      * Process a log record to mask sensitive information.
      *
+     * Field paths and callbacks address the context. The extra data that other processors add is
+     * masked with the patterns and data type masks. Monolog runs the processor that was pushed
+     * last first, so push this one before the processors whose output it has to mask.
+     *
      * @param LogRecord $record The log record to process
-     * @return LogRecord The processed log record with masked message and context
+     * @return LogRecord The processed log record with masked message, context and extra data
      */
     #[\Override]
     public function __invoke(LogRecord $record): LogRecord
@@ -130,7 +170,15 @@ class GdprProcessor implements ProcessorInterface
         // Delegate to orchestrator
         $result = $this->orchestrator->process($record->message, $record->context);
 
-        return $record->with(message: $result['message'], context: $result['context']);
+        return $record->with(
+            message: $result['message'],
+            context: $result['context'],
+            extra: $this->orchestrator->getRecursiveProcessor()->processContext(
+                $record->extra,
+                [],
+                'extra'
+            )
+        );
     }
 
     /**
@@ -148,23 +196,22 @@ class GdprProcessor implements ProcessorInterface
             try {
                 if (!$ruleCallback($record)) {
                     // Log which rule prevented masking
-                    if ($this->auditLogger !== null) {
-                        ($this->auditLogger)(
-                            'conditional_skip',
-                            $ruleName,
-                            'Masking skipped due to conditional rule'
-                        );
-                    }
+                    $this->orchestrator->audit(
+                        'conditional_skip',
+                        $ruleName,
+                        'Masking skipped due to conditional rule'
+                    );
 
                     return false;
                 }
             } catch (Throwable $e) {
                 // If a rule throws an exception, log it and default to applying masking
-                if ($this->auditLogger !== null) {
-                    $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
-                    $errorMsg = 'Rule error: ' . $sanitized;
-                    ($this->auditLogger)('conditional_error', $ruleName, $errorMsg);
-                }
+                $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
+                $this->orchestrator->audit(
+                    'conditional_error',
+                    $ruleName,
+                    'Rule error: ' . $sanitized
+                );
 
                 continue;
             }
@@ -214,7 +261,6 @@ class GdprProcessor implements ProcessorInterface
      */
     public function setAuditLogger(?callable $auditLogger): void
     {
-        $this->auditLogger = $auditLogger;
         $this->orchestrator->setAuditLogger($auditLogger);
     }
 
@@ -231,7 +277,7 @@ class GdprProcessor implements ProcessorInterface
      *
      * @param array<string, string> $patterns Array of regex pattern => replacement
      *
-     * @throws \Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException When patterns are invalid
+     * @throws PatternValidationException When patterns are invalid
      */
     public static function validatePatternsArray(array $patterns): void
     {

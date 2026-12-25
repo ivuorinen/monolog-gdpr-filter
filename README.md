@@ -2,7 +2,10 @@
 
 A PHP library providing a Monolog processor for GDPR compliance.
 Mask, remove, or replace sensitive data in logs using regex patterns, field-level configuration,
-custom callbacks, and advanced features like streaming, rate limiting, and k-anonymity.
+custom callbacks, and advanced features like streaming, rate limiting, and generalization.
+
+> **Version:** this document describes the `main` branch. The release 1.0.0 contains only a small part
+> of it and has leaks that are fixed on `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -20,8 +23,7 @@ custom callbacks, and advanced features like streaming, rate limiting, and k-ano
 - **Streaming processor** for memory-efficient large file processing
 - **Rate-limited audit logging** to prevent log flooding
 - **Plugin system** for extensible pre/post-processing hooks
-- **K-anonymity support** for statistical privacy guarantees
-- **Retry and recovery** with configurable failure modes
+- **Generalization** of ages, dates, numbers and locations in data sets
 - **Conditional masking** based on log level, channel, or context
 
 ### Framework Integration
@@ -75,13 +77,38 @@ $logger->warning('User login', [
 
 ## Core Concepts
 
+### What Is Masked
+
+The processor masks the message, the context and the `extra` data of a record.
+
+| Data                               | Behaviour                                                                |
+|------------------------------------|--------------------------------------------------------------------------|
+| Strings, also inside nested arrays | All patterns apply                                                       |
+| JSON inside a message              | Decoded, masked, encoded again; left as written when nothing is masked   |
+| Exceptions                         | Replaced by a copy of the same class with a masked message, no arguments |
+| Other objects                      | Masked in the form in which Monolog writes them                          |
+| Dates and enums                    | Not changed                                                              |
+| Integers, floats and booleans      | Not checked against patterns; use a field path, callback or type mask    |
+| Array keys                         | Not masked; do not use personal data as a key                            |
+| Data nested deeper than `maxDepth` | Replaced with `***REDACTED***`, because it was not checked               |
+| A value that a pattern fails on    | Replaced with `***REDACTED***`, for example at the PCRE backtrack limit  |
+| A field whose callback throws      | Replaced with the value of its replace rule, or with `***REDACTED***`    |
+
+Monolog runs the processor that was added last first. Add this processor **before** processors that
+add data, such as `WebProcessor`, so that it runs after them:
+
+```php
+$logger->pushProcessor($gdprProcessor);
+$logger->pushProcessor(new WebProcessor()); // Runs first, so its data is masked
+```
+
 ### Regex Patterns
 
 Define regex patterns to mask sensitive data in log messages and context values:
 
 ```php
 $patterns = [
-    '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/' => '***EMAIL***',
+    '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/' => '***EMAIL***',
     '/\b\d{3}-\d{2}-\d{4}\b/' => '***SSN***',
     '/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/' => '***CARD***',
 ];
@@ -89,8 +116,8 @@ $patterns = [
 $processor = new GdprProcessor(patterns: $patterns);
 ```
 
-Use `GdprProcessor::getDefaultPatterns()` for a comprehensive set of pre-configured patterns
-covering SSNs, credit cards, emails, phone numbers, IBANs, IP addresses, and more.
+Use `GdprProcessor::getDefaultPatterns()` for a set of pre-configured patterns. The
+[reference](#default-patterns-reference) lists what they detect and what they do not.
 
 ### Field Path Masking (FieldMaskConfig)
 
@@ -113,6 +140,10 @@ $fieldPaths = [
     'user.phone' => FieldMaskConfig::regexMask('/\d{3}-\d{4}/', '***-****'),
 ];
 ```
+
+A field with its own `regexMask()` rule or callback does **not** get the patterns of the processor any
+more. In the example above, an email address in `user.phone` stays readable. Use a rule of your own
+only when it covers everything that the field can contain.
 
 ### Custom Callbacks
 
@@ -192,6 +223,7 @@ $processor = new GdprProcessor(
     patterns: GdprProcessor::getDefaultPatterns(),
     conditionalRules: [
         // Only mask error-level logs
+        // (Level::Error, 'error' and 400 are all accepted)
         'error_only' => ConditionalRuleFactory::createLevelBasedRule([Level::Error]),
 
         // Only mask specific channels
@@ -202,6 +234,9 @@ $processor = new GdprProcessor(
     ]
 );
 ```
+
+**All** rules must be true. If one of them is false, the record is written without any masking. The
+example above masks only errors in the channels `app` and `security` that have a `user`.
 
 ### Data Type Masking
 
@@ -245,66 +280,86 @@ $defaultLogger = RateLimitedAuditLogger::create($baseLogger, 'default'); // 100/
 $relaxedLogger = RateLimitedAuditLogger::create($baseLogger, 'relaxed'); // 200/min
 ```
 
+Each logger counts for itself, in the memory of the PHP process. Entries above the limit are dropped,
+so do not use a limit where every entry is needed as evidence.
+
 ### Streaming Large Files
 
 Process large log files with memory-efficient streaming:
 
 ```php
+use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 
-$orchestrator = new MaskingOrchestrator(GdprProcessor::getDefaultPatterns());
+$orchestrator = new MaskingOrchestrator(DefaultPatterns::get());
 $streaming = new StreamingProcessor($orchestrator, chunkSize: 1000);
 
-// Process file line by line
+// Read the file line by line
 $lineParser = fn(string $line) => ['message' => $line, 'context' => []];
+$records = $streaming->processFile('large-app.log', $lineParser);
 
-foreach ($streaming->processFile('large-app.log', $lineParser) as $maskedRecord) {
-    // Write to output file or process further
-    fwrite($output, $maskedRecord['message'] . "\n");
+foreach ($records as $maskedRecord) {
+    echo $maskedRecord['message'], "\n";
 }
-
-// Or process to file directly
-$formatter = fn(array $record) => json_encode($record);
-$count = $streaming->processToFile($records, 'masked-output.log', $formatter);
 ```
+
+`processToFile()` masks records and writes them to a file. It takes records that are not masked yet:
+
+```php
+$lines = (function (string $path): Generator {
+    foreach (new SplFileObject($path) as $line) {
+        // The file object returns an empty string after the last line break
+        if ($line !== '') {
+            yield ['message' => rtrim((string) $line, "\r\n"), 'context' => []];
+        }
+    }
+})('large-app.log');
+
+$count = $streaming->processToFile($lines, 'masked-output.log', fn(array $record) => $record['message']);
+```
+
+An output file with content is overwritten only after all records have been processed, so the input
+and the output may be the same file. Other fields of a record, such as `extra`, are masked and kept.
+Field paths and callbacks apply to them too: a rule for `password` covers the context, `extra` and the
+record itself.
 
 ## Laravel Integration
 
 ### Service Provider
 
-```php
-// app/Providers/AppServiceProvider.php
-namespace App\Providers;
+The package contains a service provider for Laravel 12 and 13. Laravel finds it by itself. It
+registers the processor, the `Gdpr` facade and the console commands, but it does not mask any channel
+until you turn that on:
 
-use Illuminate\Support\ServiceProvider;
-use Ivuorinen\MonologGdprFilter\GdprProcessor;
-use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
-
-class AppServiceProvider extends ServiceProvider
-{
-    public function boot(): void
-    {
-        $processor = new GdprProcessor(
-            patterns: GdprProcessor::getDefaultPatterns(),
-            fieldPaths: [
-                'user.email' => FieldMaskConfig::remove(),
-                'user.password' => FieldMaskConfig::remove(),
-            ]
-        );
-
-        $this->app['log']->getLogger()->pushProcessor($processor);
-    }
-}
+```bash
+php artisan vendor:publish --tag=gdpr-config
 ```
 
+```dotenv
+GDPR_AUTO_REGISTER=true
+```
+
+List **every** channel that receives personal data in `config/gdpr.php`. Channels that are not in the
+list are not masked:
+
+```php
+'channels' => ['single', 'daily', 'stack', 'slack'],
+```
+
+An empty `patterns` array means the default patterns. Fields and callbacks are configured in the same
+file. If your application turns package discovery off, add
+`Ivuorinen\MonologGdprFilter\Laravel\GdprServiceProvider::class` to `bootstrap/providers.php`.
+
 ### Tap Class
+
+A tap class is the alternative to the service provider. Use one of the two, not both.
 
 ```php
 // app/Logging/GdprTap.php
 namespace App\Logging;
 
-use Monolog\Logger;
+use Illuminate\Log\Logger; // Not Monolog\Logger: Laravel passes its own class
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 
@@ -338,13 +393,16 @@ Reference in `config/logging.php`:
 ],
 ```
 
+If a tap class throws, Laravel writes to its emergency log instead, which is not masked. Check the
+output of each channel after you add one.
+
 ### Console Commands
 
 The library provides Artisan commands for testing and debugging:
 
 ```bash
 # Test a pattern against sample data
-php artisan gdpr:test-pattern '/\b\d{3}-\d{2}-\d{4}\b/' 'SSN: 123-45-6789'
+php artisan gdpr:test-pattern '/\b\d{3}-\d{2}-\d{4}\b/' '***SSN***' 'SSN: 123-45-6789'
 
 # Debug current GDPR configuration
 php artisan gdpr:debug
@@ -355,62 +413,57 @@ php artisan gdpr:debug
 Extend the processor with custom pre/post-processing hooks:
 
 ```php
-use Ivuorinen\MonologGdprFilter\Contracts\MaskingPluginInterface;
 use Ivuorinen\MonologGdprFilter\Builder\GdprProcessorBuilder;
+use Ivuorinen\MonologGdprFilter\Plugins\AbstractMaskingPlugin;
 
-class CustomPlugin implements MaskingPluginInterface
+class CustomPlugin extends AbstractMaskingPlugin
 {
     public function getName(): string
     {
         return 'custom-plugin';
     }
 
-    public function getPriority(): int
+    // Patterns and field paths of a plugin are added to those of the builder
+    public function getPatterns(): array
     {
-        return 10; // Lower = earlier execution
+        return ['/CUST-\d+/' => '[CUSTOMER]'];
     }
 
+    // Runs before masking
     public function preProcessMessage(string $message): string
     {
-        // Modify message before masking
-        return $message;
-    }
-
-    public function postProcessMessage(string $message): string
-    {
-        // Modify message after masking
-        return $message;
-    }
-
-    public function preProcessContext(array $context): array
-    {
-        return $context;
-    }
-
-    public function postProcessContext(array $context): array
-    {
-        return $context;
+        return trim($message);
     }
 }
 
 $processor = GdprProcessorBuilder::create()
     ->withDefaultPatterns()
-    ->addPlugin(new CustomPlugin())
+    ->addPlugin(new CustomPlugin(priority: 10)) // Lower = earlier execution
     ->buildWithPlugins();
 ```
 
+Use `buildWithPlugins()`, not `build()`. `build()` uses the patterns and field paths of a plugin, but it
+cannot run the hooks. See the [plugin guide](docs/plugin-development.md).
+
 ## Default Patterns Reference
 
-`GdprProcessor::getDefaultPatterns()` includes patterns for:
+`GdprProcessor::getDefaultPatterns()` detects:
 
-| Category     | Data Types                                                  |
-|--------------|-------------------------------------------------------------|
-| Personal IDs | Finnish SSN (HETU), US SSN, Passport numbers, National IDs  |
-| Financial    | Credit cards, IBAN, Bank account numbers                    |
-| Contact      | Email addresses, Phone numbers (E.164)                      |
-| Technical    | IPv4/IPv6 addresses, MAC addresses, API keys, Bearer tokens |
-| Health       | Medicare numbers, European Health Insurance Card (EHIC)     |
-| Dates        | Birth dates in multiple formats                             |
+| Category      | What is detected                                                                         |
+|---------------|------------------------------------------------------------------------------------------|
+| Personal IDs  | Finnish HETU, US SSN with hyphens, UK National Insurance, Canadian SIN in groups         |
+| Passports     | `A` followed by 6 digits only                                                            |
+| Financial     | Credit cards (Visa, Mastercard, Amex, Diners, 16 digits), IBAN of the registry countries |
+| Bank accounts | UK sort code + account, Canadian transit + account                                       |
+| Contact       | Email addresses, phone numbers with `+` and country code                                 |
+| Technical     | IPv4, IPv6, MAC addresses, Bearer tokens, `sk_live_`/`sk_test_` keys                     |
+| API keys      | A whole value of 20 or more letters, digits, `-` and `_`                                 |
+| Health        | US Medicare in the form 3-2-4, European Health Insurance Card (EHIC) in groups           |
+| Dates         | `YYYY-MM-DD` and `DD/MM/YYYY` from 1900 to 2099, birth date or not                       |
+| Vehicles      | 2-3 letters with 3-4 digits, in both orders                                              |
+
+They do **not** detect names, postal addresses, phone numbers without a country code, or national
+identifiers that are not in the table. Use field paths for those.
 
 Patterns are boundary-anchored, so they match a sensitive value whether it is the whole
 field value or embedded in a longer log message. The one exception is the generic
@@ -427,12 +480,21 @@ Some subsystems ship as independent building blocks rather than as part of the
 `GdprProcessor` pipeline. They are supported and tested, but `GdprProcessor` does not
 call them — you wire them up yourself:
 
-| Component                                             | Use it for                                                                        |
-|-------------------------------------------------------|-----------------------------------------------------------------------------------|
-| `Strategies\StrategyManager` + `Strategies\*Strategy` | Priority-ordered, path-scoped masking as an alternative to the processor pipeline |
-| `Streaming\StreamingProcessor`                        | Masking large log files line by line without loading them into memory             |
-| `SerializedDataProcessor`                             | Masking inside serialized or encoded payloads                                     |
-| `Anonymization\KAnonymizer`                           | k-anonymity generalization over a dataset, rather than per-record masking         |
+| Component                                             | Use it for                                               |
+|-------------------------------------------------------|----------------------------------------------------------|
+| `Strategies\StrategyManager` + `Strategies\*Strategy` | Path-scoped masking by priority, instead of the pipeline |
+| `Streaming\StreamingProcessor`                        | Masking large log files without loading them into memory |
+| `SerializedDataProcessor`                             | Masking inside serialized or encoded payloads            |
+| `Anonymization\KAnonymizer`                           | Generalizing ages, dates, numbers and places in data     |
+| `Audit\StructuredAuditLogger`                         | Passing the operation, duration and error to a logger    |
+
+- `KAnonymizer` does not count groups, so its output is **not** k-anonymous by itself. Check that each
+  combination of values occurs at least `k` times before you publish a data set.
+- `SerializedDataProcessor` does not mask the text around the serialized data. Pass the message
+  through `GdprProcessor` as well.
+- `StructuredAuditLogger` passes a context array to your callback as a fourth argument.
+- `CallbackMaskingStrategy::hash()` accepts a secret `key`. Without one, anybody can hash all possible
+  identity codes and compare the results.
 
 `GdprProcessor` and `StrategyManager` are held to identical output by
 `tests/RegressionTests/MaskingPathParityTest.php`; if you switch between them, that test
@@ -457,13 +519,13 @@ $patterns = [
 For large datasets:
 
 - Use `StreamingProcessor` for file-based processing
-- Configure appropriate `maxDepth` to limit recursion
+- Keep `maxDepth` above the depth of your data; anything deeper is replaced with `***REDACTED***`
 - Use rate-limited audit logging to prevent memory growth
 
 ### Pattern Caching
 
-Patterns are validated and cached internally.
-For high-throughput applications, the library automatically caches compiled patterns.
+Each new processor validates its patterns again, and PHP caches the compiled patterns. Create the
+processor once and reuse it.
 
 ## Troubleshooting
 
@@ -493,6 +555,11 @@ try {
 - Profile with audit logging to identify slow operations
 
 ### Audit Logger Issues
+
+The audit logger receives an entry for field paths, callbacks, data type masks, JSON inside messages and
+errors. It does **not** receive an entry when a pattern masks a plain string, because that happens for
+most records. An exception from the audit logger does not stop masking. Its class name is written with
+`error_log()`.
 
 ```php
 // Safe audit logging (never log original sensitive data)
@@ -526,7 +593,7 @@ composer lint:fix
 
 - All patterns are validated for safety before use to prevent regex injection attacks
 - The library includes ReDoS (Regular Expression Denial of Service) protection
-- Dangerous patterns with recursive structures or excessive backtracking are rejected
+- Known dangerous patterns, such as `/(a+)+$/`, are rejected or reported with a deprecation notice
 
 For security vulnerabilities, please see [SECURITY.md](SECURITY.md) for responsible disclosure guidelines.
 

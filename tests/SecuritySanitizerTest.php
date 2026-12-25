@@ -170,7 +170,10 @@ class SecuritySanitizerTest extends TestCase
     #[Test]
     public function combinesTruncationAndSanitization(): void
     {
-        $longMessageWithPassword = 'Error occurred: ' . str_repeat('data ', 100) . ' password=secret123';
+        $longMessageWithPassword = 'Error occurred: ' . str_repeat(
+            'data ',
+            100
+        ) . ' password=secret123';
         $sanitized = SecuritySanitizer::sanitizeErrorMessage($longMessageWithPassword);
 
         $this->assertStringNotContainsString('secret123', $sanitized);
@@ -293,7 +296,11 @@ class SecuritySanitizerTest extends TestCase
         $message = 'Cannot reach server at ' . $ip;
         $sanitized = SecuritySanitizer::sanitizeErrorMessage($message);
 
-        $this->assertStringNotContainsString($ip, $sanitized, "Internal IP in $range range should be masked");
+        $this->assertStringNotContainsString(
+            $ip,
+            $sanitized,
+            "Internal IP in $range range should be masked"
+        );
         $this->assertStringContainsString('***.***.***', $sanitized);
     }
 
@@ -393,5 +400,33 @@ class SecuritySanitizerTest extends TestCase
         $this->assertStringNotContainsString('server.local', $sanitized);
         $this->assertStringNotContainsString('abc123token', $sanitized);
         $this->assertStringContainsString('=***', $sanitized);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function shortSecretProvider(): array
+    {
+        return [
+            'server name' => ['server=db01.internal down', 'server=*** down'],
+            'secret key' => ['secret_key=abc123', 'secret_key=***'],
+            'secret key without separator' => ['secret_key abc123', 'secret_key=***'],
+            'client secret' => ['client_secret=abc123', 'client_secret=***'],
+            'private key' => ['private-key: abc123', 'key=***'],
+            'JSON' => ['{"secret_key":"abc123"} in line 1', '{"secret_key=*** in line 1'],
+            'SQL quotes' => ["PASSWORD=''abc123''' failed", 'password=*** failed'],
+            'CSV quotes' => ['pwd=""abc123"" failed', 'pwd=*** failed'],
+            'text after a quote' => ['pwd="";abc123 failed', 'pwd=*** failed'],
+        ];
+    }
+
+    /**
+     * No other rule matches these values, so each one shows that its own rule works.
+     */
+    #[Test]
+    #[DataProvider('shortSecretProvider')]
+    public function shortSecretsAreRemoved(string $message, string $expected): void
+    {
+        $this->assertSame($expected, SecuritySanitizer::sanitizeErrorMessage($message));
     }
 }
