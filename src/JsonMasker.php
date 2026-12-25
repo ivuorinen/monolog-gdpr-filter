@@ -250,14 +250,8 @@ final class JsonMasker
     public function encodePreservingEmptyObjects(array|string $data, string $originalJson): string|false
     {
         // Handle simple empty cases first
-        if (in_array($data, ['', '0', []], true)) {
-            if ($originalJson === '{}') {
-                return '{}';
-            }
-
-            if ($originalJson === '[]') {
-                return '[]';
-            }
+        if (in_array($data, ['', '0', []], true) && in_array($originalJson, ['{}', '[]'], true)) {
+            return $originalJson;
         }
 
         // json_decode(..., true) turned every JSON object into a PHP array, so an empty
@@ -274,12 +268,10 @@ final class JsonMasker
                 | JSON_INVALID_UTF8_SUBSTITUTE
         );
 
-        if ($encoded === false) {
-            return false;
-        }
-
         // Without the quotes, or a pattern such as /"account":\d+/ would miss the number
-        return preg_replace('/"\\\\u0000int:(-?\d+)"/', '$1', $encoded) ?? $encoded;
+        return $encoded === false
+            ? false
+            : preg_replace('/"\\\\u0000int:(-?\d+)"/', '$1', $encoded) ?? $encoded;
     }
 
     /**

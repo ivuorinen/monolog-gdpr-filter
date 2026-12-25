@@ -14,6 +14,7 @@ use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
+use Tests\TestException;
 
 #[CoversClass(StreamingProcessor::class)]
 final class StreamingProcessorTest extends TestCase
@@ -352,7 +353,7 @@ final class StreamingProcessorTest extends TestCase
 
             $mask = MaskConstants::MASK_GENERIC;
             $this->assertSame(3, $count);
-            $this->assertStringEqualsFile($file, "a {$mask}\nb {$mask}\nc\n");
+            $this->assertSame("a {$mask}\nb {$mask}\nc\n", file_get_contents($file));
             $this->assertSame(0o640, (int) fileperms($file) & 0o777);
             // A process that has the log open would go on writing to a replaced file
             $this->assertSame($inode, fileinode($file));
@@ -372,12 +373,12 @@ final class StreamingProcessorTest extends TestCase
             new StreamingProcessor($this->createOrchestrator())->processToFile(
                 $this->readLines($file),
                 $file,
-                static fn(): never => throw new \RuntimeException('formatter failed')
+                static fn(): never => throw new TestException('formatter failed')
             );
             $this->fail('The exception must reach the caller');
-        } catch (\RuntimeException $e) {
+        } catch (TestException $e) {
             $this->assertSame('formatter failed', $e->getMessage());
-            $this->assertStringEqualsFile($file, "keep me\n");
+            $this->assertSame("keep me\n", file_get_contents($file));
         } finally {
             unlink($file);
         }
@@ -456,7 +457,7 @@ final class StreamingProcessorTest extends TestCase
             [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC],
             arrayAccessorFactory: ArrayAccessorFactory::withCallable(
                 static fn(array $data): DotArrayAccessor => isset($data['broken'])
-                    ? throw new \RuntimeException('broken')
+                    ? throw new TestException('broken')
                     : new DotArrayAccessor($data)
             )
         );

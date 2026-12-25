@@ -42,15 +42,22 @@ final class ObjectMasker
      */
     public function mask(object $object, Closure $maskString, Closure $maskArray): mixed
     {
-        // Dates and enums hold no free text, and formatters treat them specially.
-        if ($object instanceof DateTimeInterface || $object instanceof UnitEnum) {
-            return $object;
-        }
+        return match (true) {
+            // Dates and enums hold no free text, and formatters treat them specially.
+            $object instanceof DateTimeInterface, $object instanceof UnitEnum => $object,
+            $object instanceof Throwable => $this->maskThrowable($object, $maskString),
+            default => $this->maskContent($object, $maskString, $maskArray),
+        };
+    }
 
-        if ($object instanceof Throwable) {
-            return $this->maskThrowable($object, $maskString);
-        }
-
+    /**
+     * Mask what a formatter would print, and keep the object when there is nothing to mask.
+     *
+     * @param Closure(string): string $maskString
+     * @param Closure(array<mixed>): array<mixed> $maskArray
+     */
+    private function maskContent(object $object, Closure $maskString, Closure $maskArray): mixed
+    {
         try {
             $plain = $this->toPlainValue($object);
         } catch (Throwable) {
@@ -64,16 +71,13 @@ final class ObjectMasker
             default => $plain,
         };
 
-        if ($masked === $plain) {
-            return $object;
-        }
-
-        if ($object instanceof __PHP_Incomplete_Class) {
+        return match (true) {
+            $masked === $plain => $object,
             // Some formatters print only the class name, and a copy would show every property
-            return Mask::MASK_REDACTED;
-        }
-
-        return $object instanceof stdClass ? (object) $masked : $masked;
+            $object instanceof __PHP_Incomplete_Class => Mask::MASK_REDACTED,
+            $object instanceof stdClass => (object) $masked,
+            default => $masked,
+        };
     }
 
     /**

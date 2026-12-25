@@ -151,10 +151,7 @@ final readonly class FieldMaskConfig
             $offset = $position + 1;
         }
 
-        /** @var array{0: string, 1?: string} $parts */
-        $parts = explode('::', $joined, 2);
-
-        return $parts;
+        return explode('::', $joined, 2);
     }
 
     /**

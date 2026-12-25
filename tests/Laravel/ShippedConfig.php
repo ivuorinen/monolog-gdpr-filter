@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Laravel;
 
-use RuntimeException;
+use PHPUnit\Framework\Assert;
 
 /**
  * Gives tests the configuration that applications receive, instead of a copy of it.
@@ -41,7 +41,7 @@ trait ShippedConfig
         );
 
         if (!is_resource($process)) {
-            throw new RuntimeException('Could not start PHP to read the shipped config');
+            Assert::fail('Could not start PHP to read the shipped config');
         }
 
         $output = (string) stream_get_contents($pipes[1]);
@@ -50,7 +50,7 @@ trait ShippedConfig
 
         $config = json_decode($output, true);
         if (!is_array($config)) {
-            throw new RuntimeException('Shipped config is not readable: ' . $output . $errors);
+            Assert::fail('Shipped config is not readable: ' . $output . $errors);
         }
 
         return $config;

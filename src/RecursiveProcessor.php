@@ -211,23 +211,16 @@ class RecursiveProcessor
      */
     private function maskValue(mixed $value, int $depth, ?string $path, array $handled): mixed
     {
-        if (is_string($value)) {
-            return $this->maskString($value, $path);
-        }
-
-        if (is_array($value)) {
-            return $this->maskArray($value, $depth, $path, $handled);
-        }
-
-        if (is_object($value) && !$this->dataTypeMasker->hasMaskFor($value)) {
-            return $this->objectMasker->mask(
+        return match (true) {
+            is_string($value) => $this->maskString($value, $path),
+            is_array($value) => $this->maskArray($value, $depth, $path, $handled),
+            is_object($value) && !$this->dataTypeMasker->hasMaskFor($value) => $this->objectMasker->mask(
                 $value,
                 fn(string $text): string => $this->maskString($text, $path),
                 fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
-            );
-        }
-
-        return $this->maskByType($value, $path);
+            ),
+            default => $this->maskByType($value, $path),
+        };
     }
 
     /**

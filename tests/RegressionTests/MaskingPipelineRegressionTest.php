@@ -13,8 +13,8 @@ use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Tests\TestConstants;
+use Tests\TestException;
 use Tests\TestHelpers;
 
 /**
@@ -185,7 +185,7 @@ final class MaskingPipelineRegressionTest extends TestCase
 
     public function testAFailingCallbackUsesTheReplacementOfTheFieldRule(): void
     {
-        $failing = static fn(): never => throw new RuntimeException('broken');
+        $failing = static fn(): never => throw new TestException('broken');
         $orchestrator = new MaskingOrchestrator(
             DefaultPatterns::get(),
             ['name' => FieldMaskConfig::replace('[NAME]'), 'code' => FieldMaskConfig::remove()],
@@ -236,14 +236,14 @@ final class MaskingPipelineRegressionTest extends TestCase
     {
         $file = (string) tempnam(sys_get_temp_dir(), 'gdpr');
         $setting = (string) ini_set('error_log', $file);
-        $rule = static fn(): never => throw new RuntimeException('rule');
+        $rule = static fn(): never => throw new TestException('rule');
 
         try {
             $processor = new GdprProcessor(
                 DefaultPatterns::get(),
                 ['name' => '[NAME]'],
                 auditLogger: static function (string $path, mixed $original): never {
-                    throw new RuntimeException('sink down while writing ' . $original);
+                    throw new TestException('sink down while writing ' . $original);
                 },
                 conditionalRules: ['broken' => $rule]
             );
@@ -255,7 +255,7 @@ final class MaskingPipelineRegressionTest extends TestCase
         }
 
         $this->assertSame(['name' => '[NAME]'], $context);
-        $this->assertSame(2, substr_count($reported, 'GDPR audit logger failed: RuntimeException'));
+        $this->assertSame(2, substr_count($reported, 'GDPR audit logger failed: ' . TestException::class));
         $this->assertStringNotContainsString('Jane', $reported);
     }
 

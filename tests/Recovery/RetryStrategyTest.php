@@ -12,8 +12,8 @@ use Ivuorinen\MonologGdprFilter\Recovery\RecoveryResult;
 use Ivuorinen\MonologGdprFilter\Recovery\RetryStrategy;
 use LogicException;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Tests\TestConstants;
+use Tests\TestException;
 
 /**
  * Tests for RetryStrategy.
@@ -345,7 +345,7 @@ final class RetryStrategyTest extends TestCase
 
         try {
             $result = new RetryStrategy(maxAttempts: 2, baseDelayMs: 0)->execute(
-                static fn(): never => throw new RuntimeException('failed'),
+                static fn(): never => throw new TestException('failed'),
                 'original',
                 'test.path',
                 static fn(): never => throw new LogicException('sink down for original')
