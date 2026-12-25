@@ -546,7 +546,7 @@ final class MaskingPipelineRegressionTest extends TestCase
             ['a.b' => function (mixed $value) use (&$calls): string {
                 $calls++;
 
-                return 'h(' . json_encode($value) . ')';
+                return 'h(' . json_encode($value, JSON_THROW_ON_ERROR) . ')';
             }],
             null,
             2
@@ -561,28 +561,5 @@ final class MaskingPipelineRegressionTest extends TestCase
         $this->assertSame(['a' => ['b' => 'h(1)', 'c' => [Mask::MASK_REDACTED]]], $masked);
         $this->assertSame($masked, $context);
         $this->assertSame(1, $calls);
-    }
-
-    /**
-     * Each handled field copied the list of all others: 20,000 fields took 1.5 seconds.
-     */
-    public function testTheCostOfAHandledFieldDoesNotDependOnTheNumberOfOthers(): void
-    {
-        $fields = array_fill(0, 20000, 7);
-        $places = [];
-        foreach (array_keys($fields) as $key) {
-            $places[] = [(string) $key];
-            $places[] = ['user', (string) $key];
-        }
-
-        $processor = $this->createProcessor([], [], [], null, 100, ['integer' => '0'])
-            ->getOrchestrator()
-            ->getRecursiveProcessor();
-        $context = $fields + ['user' => $fields];
-
-        $start = microtime(true);
-        $masked = $processor->processContext($context + ['other' => 7], $places);
-        $this->assertLessThan(0.5, microtime(true) - $start);
-        $this->assertSame($context + ['other' => 0], $masked);
     }
 }

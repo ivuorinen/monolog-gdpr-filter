@@ -198,4 +198,30 @@ final class RecursiveProcessorTest extends TestCase
         $this->assertSame($data, $processor->processContext($data));
         $this->assertSame(1, $calls);
     }
+
+    /**
+     * Each handled field copied the list of all others: 20,000 fields took 1.5 seconds.
+     */
+    public function testTheCostOfAHandledFieldDoesNotDependOnTheNumberOfOthers(): void
+    {
+        $fields = array_fill(0, 20000, 7);
+        $places = [];
+        foreach (array_keys($fields) as $key) {
+            $places[] = [(string) $key];
+            $places[] = ['user', (string) $key];
+        }
+
+        $processor = new RecursiveProcessor(
+            strval(...),
+            new DataTypeMasker(['integer' => '0']),
+            null,
+            100
+        );
+        $context = $fields + ['user' => $fields];
+
+        $start = microtime(true);
+        $masked = $processor->processContext($context + ['other' => 7], $places);
+        $this->assertLessThan(0.5, microtime(true) - $start);
+        $this->assertSame($context + ['other' => 0], $masked);
+    }
 }
