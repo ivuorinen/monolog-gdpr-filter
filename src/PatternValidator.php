@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Error;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 
 /**
@@ -113,10 +112,12 @@ final class PatternValidator
      */
     public function describeProblem(string $pattern): string
     {
-        return $this->testPatternCompilation($pattern) && $this->checkDangerousPattern($pattern)
-            ? 'The pattern can be slow. Replace * and + by a limit such as {0,200}, or add a + to '
-                . 'make them possessive'
-            : 'Invalid regex pattern syntax';
+        if (!$this->testPatternCompilation($pattern) || !$this->checkDangerousPattern($pattern)) {
+            return 'Invalid regex pattern syntax';
+        }
+
+        return 'The pattern can be slow. Replace * and + by a limit such as {0,200}, or add a + to '
+            . 'make them possessive';
     }
 
     /**
@@ -204,10 +205,7 @@ final class PatternValidator
 
         try {
             /** @psalm-suppress ArgumentTypeCoercion */
-            $result = preg_match($pattern, '');
-            return $result !== false;
-        } catch (Error) {
-            return false;
+            return preg_match($pattern, '') !== false;
         } finally {
             restore_error_handler();
         }

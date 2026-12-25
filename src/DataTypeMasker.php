@@ -63,7 +63,7 @@ final class DataTypeMasker
      * Apply data type-based masking to a value.
      *
      * @param mixed $value The value to mask.
-     * @param (callable(mixed[]|string, int=):(mixed[]|string))|null $recursiveMaskCallback
+     * @param (callable(mixed[], int=):(mixed[]|string))|null $recursiveMaskCallback
      * @param int $currentDepth Depth of $value in the record, so the recursive array mask
      *                          cannot reset the caller's depth guard.
      * @return mixed The masked value.
@@ -123,7 +123,7 @@ final class DataTypeMasker
      * Mask an array value.
      *
      * @param array<mixed> $value
-     * @param (callable(mixed[]|string, int=):(mixed[]|string))|null $recursiveMaskCallback
+     * @param (callable(mixed[], int=):(mixed[]|string))|null $recursiveMaskCallback
      * @param int $currentDepth Depth of $value, so recursion continues from here rather
      *                          than restarting at 0 and bypassing the depth guard.
      * @return array<mixed>|string

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Strategies;
 
-use Throwable;
 use Monolog\LogRecord;
-use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 
 /**
@@ -52,16 +50,7 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
             return $value; // Should not happen if shouldApply was called first
         }
 
-        try {
-            return $this->applyTypeMask($value, $mask, $type);
-        } catch (Throwable $throwable) {
-            throw MaskingOperationFailedException::dataTypeMaskingFailed(
-                $type,
-                $value,
-                $throwable->getMessage(),
-                $throwable
-            );
-        }
+        return $this->applyTypeMask($value, $mask, $type);
     }
 
     /**
@@ -205,10 +194,8 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
      *
      * @param mixed $value The original value
      * @param string $mask The mask to apply
-     * @param string $type The value type for error context
+     * @param string $type The value type
      * @return mixed The masked value
-     *
-     * @throws MaskingOperationFailedException
      */
     private function applyTypeMask(mixed $value, string $mask, string $type): mixed
     {
@@ -218,24 +205,14 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
         }
 
         // Try to convert mask to appropriate type
-        try {
-            return match ($type) {
-                'integer' => is_numeric($mask) ? (int) $mask : $mask,
-                'double' => is_numeric($mask) ? (float) $mask : $mask,
-                'boolean' => filter_var($mask, FILTER_VALIDATE_BOOLEAN),
-                'array' => $this->parseArrayMask($mask),
-                'object' => $this->parseObjectMask($mask),
-                'string' => $mask,
-                default => $mask,
-            };
-        } catch (Throwable $throwable) {
-            throw MaskingOperationFailedException::dataTypeMaskingFailed(
-                $type,
-                $value,
-                'Failed to apply type mask: ' . $throwable->getMessage(),
-                $throwable
-            );
-        }
+        return match ($type) {
+            'integer' => is_numeric($mask) ? (int) $mask : $mask,
+            'double' => is_numeric($mask) ? (float) $mask : $mask,
+            'boolean' => filter_var($mask, FILTER_VALIDATE_BOOLEAN),
+            'array' => $this->parseArrayMask($mask),
+            'object' => $this->parseObjectMask($mask),
+            default => $mask,
+        };
     }
 
     /**
@@ -243,8 +220,6 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
      *
      * @param string $mask The mask string
      * @return array<mixed> The parsed array
-     *
-     * @throws MaskingOperationFailedException
      */
     private function parseArrayMask(string $mask): array
     {
@@ -270,8 +245,6 @@ class DataTypeMaskingStrategy extends AbstractMaskingStrategy
      *
      * @param string $mask The mask string
      * @return object The parsed object
-     *
-     * @throws MaskingOperationFailedException
      */
     private function parseObjectMask(string $mask): object
     {

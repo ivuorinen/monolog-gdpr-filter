@@ -133,16 +133,8 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
     #[\Override]
     public function validate(): bool
     {
-        if ($this->patterns === []) {
-            return false;
-        }
-
-        try {
-            $this->validatePatterns();
-            return true;
-        } catch (InvalidRegexPatternException) {
-            return false;
-        }
+        // The constructor refuses invalid patterns, and they cannot change afterwards
+        return $this->patterns !== [];
     }
 
     /**

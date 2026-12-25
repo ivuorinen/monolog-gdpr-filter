@@ -164,14 +164,13 @@ class RateLimitedAuditLogger
 
         // Only log rate limit warnings once per minute per operation type to prevent warning spam
         if ($this->warningRateLimiter->isAllowed($warningKey)) {
-            $statsJson = json_encode($this->rateLimiter->getStats($key));
             ($this->auditLogger)(
                 'rate_limit_exceeded',
                 $path,
                 sprintf(
                     'Audit logging rate limit exceeded for operation type: %s. Stats: %s',
                     $key,
-                    $statsJson !== false ? $statsJson : 'N/A'
+                    (string) json_encode($this->rateLimiter->getStats($key))
                 )
             );
         }

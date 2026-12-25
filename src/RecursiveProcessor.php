@@ -183,9 +183,8 @@ class RecursiveProcessor
 
         $masked = $this->dataTypeMasker->applyMasking(
             $value,
-            fn(array|string $data, int $nextDepth = 0): array|string => is_string($data)
-                ? $this->maskString($data, $path)
-                : $this->maskItems($data, $nextDepth, $path, $handled),
+            fn(array $items, int $nextDepth = 0): array =>
+                $this->maskItems($items, $nextDepth, $path, $handled),
             $depth
         );
 
