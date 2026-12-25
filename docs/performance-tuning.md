@@ -223,7 +223,8 @@ them writes personal data to the log.
 ### 1. Chunk Size
 
 `StreamingProcessor` reads, masks and returns one record at a time, so the chunk size has no effect on
-memory or speed. It is the number of records in one entry of the audit logger:
+memory. It is the number of records in one entry of the audit logger. With a slow audit logger, a larger
+chunk size saves time:
 
 ```php
 <?php

@@ -561,6 +561,57 @@ final class StreamingProcessorTest extends TestCase
     }
 
     /**
+     * Neither the records nor an error of the input may depend on the audit logger.
+     */
+    public function testAFailingAuditLoggerDoesNotStopTheStream(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            2,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+
+                throw new TestException('secret');
+            }
+        );
+        $input = (static function (): \Generator {
+            for ($number = 0; $number < 3; $number++) {
+                yield [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+            }
+
+            throw new \DomainException('input');
+        })();
+        $file = (string) tempnam(sys_get_temp_dir(), 'gdpr');
+        $setting = (string) ini_set('error_log', $file);
+        $count = 0;
+
+        try {
+            foreach ($processor->processStream($input) as $record) {
+                $count += count([$record]);
+            }
+
+            $this->fail('The input is broken');
+        } catch (\DomainException) {
+            $reported = (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', $setting);
+            unlink($file);
+        }
+
+        $this->assertSame(3, $count);
+        $this->assertSame(
+            [['streaming.processed', 2, 2], ['streaming.processed', 1, 1]],
+            $calls
+        );
+        $this->assertSame(
+            2,
+            substr_count($reported, 'GDPR audit logger failed: ' . TestException::class)
+        );
+        $this->assertStringNotContainsString('secret', $reported);
+    }
+
+    /**
      * The first result came out only after a whole chunk had been read.
      */
     public function testARecordIsHandedOutBeforeTheNextOneIsRead(): void

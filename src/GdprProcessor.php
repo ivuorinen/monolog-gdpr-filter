@@ -197,7 +197,8 @@ class GdprProcessor implements ProcessorInterface
      *
      * The channel often runs the same processor. A callback would then get its own result, and one
      * that hashes would give the same user two pseudonyms. Values that change on the way to the
-     * channel, or that are added there, are masked as usual. GdprLogMiddleware logs this way.
+     * channel, or that are added there, are masked as usual. So are values with an object, because
+     * nobody can see whether its content is still the same. GdprLogMiddleware logs this way.
      *
      * @param array<array-key, mixed> $context
      * @param callable(array<array-key, mixed>): void $log Writes the entry with the given context
@@ -226,9 +227,16 @@ class GdprProcessor implements ProcessorInterface
             $context,
             fn(mixed $value, int|string $key): bool =>
                 array_key_exists($key, $this->maskedContext)
-                && $this->maskedContext[$key] === $value,
+                && $this->maskedContext[$key] === $value
+                && !self::holdsObject($value),
             ARRAY_FILTER_USE_BOTH
         );
+    }
+
+    private static function holdsObject(mixed $value): bool
+    {
+        return is_object($value)
+            || is_array($value) && array_any($value, self::holdsObject(...));
     }
 
     /**

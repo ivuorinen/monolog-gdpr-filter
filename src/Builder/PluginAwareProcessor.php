@@ -95,7 +95,7 @@ final class PluginAwareProcessor implements ProcessorInterface
      *
      * An exception must not stop the application over a log entry. Nobody knows what the hook
      * would have hidden, so its input is redacted. The audit entry holds only the class of the
-     * exception, because its message may quote the data.
+     * plugin and of the exception. The message may quote the data, and getName() may fail too.
      *
      * @template T of string|array<array-key, mixed>
      * @param Closure(): T $hook
@@ -112,7 +112,7 @@ final class PluginAwareProcessor implements ProcessorInterface
         } catch (Throwable $e) {
             $this->processor->getOrchestrator()->audit(
                 'plugin_error',
-                $plugin->getName(),
+                $plugin::class,
                 $e::class
             );
 

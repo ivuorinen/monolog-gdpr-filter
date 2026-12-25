@@ -10,11 +10,11 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\Strategies\FieldPathMaskingStrategy;
-use ErrorException;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\TestException;
 use Tests\TestHelpers;
 
 #[CoversClass(FieldPathMaskingStrategy::class)]
@@ -394,6 +394,26 @@ final class FieldPathMaskingStrategyTest extends TestCase
     }
 
     /**
+     * Some error handlers ignore that a warning is suppressed, and throw for it.
+     */
+    #[Test]
+    public function anInvalidPatternIsNotValidWhenWarningsBecomeExceptions(): void
+    {
+        $strategy = new FieldPathMaskingStrategy([
+            'card' => new FieldMaskConfig(FieldMaskConfig::MASK_REGEX, '/[/'),
+        ]);
+        set_error_handler(
+            static fn(int $level, string $message): never => throw new TestException($message)
+        );
+
+        try {
+            $this->assertFalse($strategy->validate());
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
      * Laravel turns every PHP warning into an exception. Callers only expect the ones of this
      * library.
      */
@@ -406,7 +426,7 @@ final class FieldPathMaskingStrategyTest extends TestCase
         $reporting = error_reporting(E_ALL);
         set_error_handler(
             static fn(int $level, string $message): bool => (error_reporting() & $level) !== 0
-                ? throw new ErrorException($message, 0, $level)
+                ? throw new TestException($message)
                 : false
         );
 

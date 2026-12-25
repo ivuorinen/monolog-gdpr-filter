@@ -36,8 +36,7 @@ class ContextProcessor
      * Mask field paths in the context using the configured field masks.
      *
      * @param DotArrayAccessor $accessor
-     * @return string[] Array of processed field paths
-     * @psalm-return list<string>
+     * @return array<string, non-empty-list<non-empty-list<string>>> Path => the places it led to
      */
     public function maskFieldPaths(DotArrayAccessor $accessor): array
     {
@@ -45,11 +44,11 @@ class ContextProcessor
         foreach ($this->fieldPaths as $path => $config) {
             foreach ($accessor->locate($path) as $keys) {
                 $this->maskField($accessor, $path, $keys, $config);
-                $processedFields[$path] = $path;
+                $processedFields[$path][] = $keys;
             }
         }
 
-        return array_values($processedFields);
+        return $processedFields;
     }
 
     /**
@@ -79,11 +78,10 @@ class ContextProcessor
      * Process custom callbacks on context fields.
      *
      * @param DotArrayAccessor $accessor
-     * @param list<string> $alreadyProcessed Paths already handled by maskFieldPaths(),
-     *                                       which runs the callback itself for any path
-     *                                       configured in both places.
-     * @return string[] Array of processed field paths
-     * @psalm-return list<string>
+     * @param array<string, mixed> $alreadyProcessed The result of maskFieldPaths(), which runs the
+     *                                               callback itself for any path configured in
+     *                                               both places.
+     * @return array<string, non-empty-list<non-empty-list<string>>> Path => the places it led to
      */
     public function processCustomCallbacks(
         DotArrayAccessor $accessor,
@@ -91,17 +89,17 @@ class ContextProcessor
     ): array {
         $processedFields = [];
         foreach ($this->customCallbacks as $path => $callback) {
-            if (in_array($path, $alreadyProcessed, true)) {
+            if (array_key_exists($path, $alreadyProcessed)) {
                 continue;
             }
 
             foreach ($accessor->locate($path) as $keys) {
                 $this->runCallback($accessor, $path, $keys, $callback);
-                $processedFields[$path] = $path;
+                $processedFields[$path][] = $keys;
             }
         }
 
-        return array_values($processedFields);
+        return $processedFields;
     }
 
     /**

@@ -161,9 +161,14 @@ final class FieldRuleRegressionTest extends TestCase
      */
     public static function objectWithoutItemsProvider(): array
     {
+        // An exception with recorded arguments is always replaced
+        $ignoreArguments = (string) ini_set('zend.exception_ignore_args', '1');
+        $exception = new TestException('nothing to hide');
+        ini_set('zend.exception_ignore_args', $ignoreArguments);
+
         return [
             'date' => [new DateTimeImmutable()],
-            'exception' => [new TestException('nothing to hide')],
+            'exception' => [$exception],
             'text' => [new class implements JsonSerializable {
                 #[\Override]
                 public function jsonSerialize(): string
@@ -204,6 +209,77 @@ final class FieldRuleRegressionTest extends TestCase
                 ['user' => $broken],
                 [TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]
             )
+        );
+        $this->assertSame(
+            '{"user":"[U]"}',
+            $this->logged(['user' => $broken], [
+                TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
+                'user' => FieldMaskConfig::replace('[U]'),
+                'other' => FieldMaskConfig::remove(),
+            ]),
+            'the rule for the object itself comes later'
+        );
+    }
+
+    /**
+     * The search for the field reads the object first. When only that fails, for example because a
+     * connection was lost, the rule finds nothing, and the next read shows the field.
+     */
+    public function testAnObjectThatFailsOnTheFirstReadIsRedacted(): void
+    {
+        $user = new class implements JsonSerializable {
+            private bool $isRead = false;
+
+            /**
+             * @return array<string, string>
+             */
+            #[\Override]
+            public function jsonSerialize(): array
+            {
+                if (!$this->isRead) {
+                    $this->isRead = true;
+
+                    throw new TestException('connection lost');
+                }
+
+                return [TestConstants::CONTEXT_PASSWORD => 'hunter2'];
+            }
+        };
+
+        $this->assertSame(
+            '{"a":{"user":"' . Mask::MASK_REDACTED . '"}}',
+            $this->logged(
+                ['a' => ['user' => $user]],
+                ['a.user.password' => FieldMaskConfig::remove()]
+            )
+        );
+    }
+
+    /**
+     * "user" is not a parent of the field "user.email", so its mask still applies.
+     */
+    public function testAFlatKeyDoesNotProtectAnArrayFromItsMask(): void
+    {
+        $context = [TestConstants::FIELD_USER_EMAIL => 'x', 'user' => ['id' => 12345]];
+        $expected = '{"' . TestConstants::FIELD_USER_EMAIL . '":"[E]","user":["[]"]}';
+        $rules = [TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace('[E]')];
+        $callbacks = [TestConstants::FIELD_USER_EMAIL => static fn(): string => '[E]'];
+
+        $this->assertSame($expected, $this->logged($context, $rules, [], ['array' => '[]']));
+        $this->assertSame($expected, $this->logged($context, [], $callbacks, ['array' => '[]']));
+    }
+
+    /**
+     * A field that is handled as a whole stays as it is, whatever happens to its parts.
+     */
+    public function testTheResultOfACallbackForAnArrayIsFinal(): void
+    {
+        $this->assertSame(
+            '{"user":{"id":1,"' . TestConstants::CONTEXT_EMAIL . '":"[E]"}}',
+            $this->logged(['user' => 'x'], [], [
+                'user' => static fn(): array => ['id' => 1, TestConstants::CONTEXT_EMAIL => 'x'],
+                TestConstants::FIELD_USER_EMAIL => static fn(): string => '[E]',
+            ], ['integer' => '0'])
         );
     }
 

@@ -6,8 +6,10 @@ namespace Ivuorinen\MonologGdprFilter\ArrayAccessor;
 
 use Adbar\Dot;
 use Closure;
+use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use ReflectionReference;
 use stdClass;
+use Throwable;
 use WeakMap;
 
 /**
@@ -35,9 +37,18 @@ final class DotArrayAccessor
     private readonly WeakMap $contents;
 
     /**
+     * Places of the objects that could not be read during a search.
+     *
+     * @var list<non-empty-list<string>>
+     */
+    private array $unreadable = [];
+
+    /**
      * @param array<string, mixed> $data Initial data array
      * @param (Closure(object): mixed)|null $readObject Returns the content of an object, so that a
-     *                                  path can lead into it. Without it, objects have no content
+     *                                  path can lead into it. Without it, objects have no content.
+     *                                  When it throws, the object is replaced by a redaction mark:
+     *                                  nobody knows whether the path leads into it
      */
     public function __construct(
         array $data = [],
@@ -96,7 +107,15 @@ final class DotArrayAccessor
      */
     public function locate(string $path): array
     {
-        return $this->locateIn($this->data, explode('.', $path));
+        $found = $this->locateIn($this->data, explode('.', $path));
+
+        foreach ($this->unreadable as $keys) {
+            $this->replace($keys, Mask::MASK_REDACTED);
+        }
+
+        $this->unreadable = [];
+
+        return $found;
     }
 
     /**
@@ -173,9 +192,10 @@ final class DotArrayAccessor
 
     /**
      * @param non-empty-list<string> $segments
+     * @param list<string> $parents The keys from the top level to $data
      * @return list<non-empty-list<string>>
      */
-    private function locateIn(mixed $data, array $segments): array
+    private function locateIn(mixed $data, array $segments, array $parents = []): array
     {
         $items = $this->itemsOf($data);
         $found = [];
@@ -188,7 +208,16 @@ final class DotArrayAccessor
                 continue;
             }
 
-            foreach ($rest === [] ? [[]] : $this->locateIn($items[$key], $rest) as $keys) {
+            $place = [...$parents, $key];
+
+            try {
+                $inner = $rest === [] ? [[]] : $this->locateIn($items[$key], $rest, $place);
+            } catch (Throwable) {
+                $this->unreadable[] = $place;
+                continue;
+            }
+
+            foreach ($inner as $keys) {
                 $found[] = [$key, ...$keys];
             }
         }

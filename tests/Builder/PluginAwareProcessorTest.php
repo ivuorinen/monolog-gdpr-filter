@@ -393,14 +393,15 @@ final class PluginAwareProcessorTest extends TestCase
 
     /**
      * A log call must not stop the application. What a failed hook would have hidden is unknown.
+     * A plugin that is broken can fail to give its name as well.
      */
     public function testAFailingHookRedactsItsInputAndTheOtherHooksStillRun(): void
     {
         $broken = new class extends AbstractMaskingPlugin {
             #[\Override]
-            public function getName(): string
+            public function getName(): never
             {
-                return 'broken';
+                throw new TestException('no name');
             }
 
             #[\Override]
@@ -441,8 +442,8 @@ final class PluginAwareProcessorTest extends TestCase
         $this->assertSame([MaskConstants::MASK_REDACTED], $result->context);
         $this->assertSame(
             [
-                ['plugin_error', 'broken', TestException::class],
-                ['plugin_error', 'broken', TestException::class],
+                ['plugin_error', $broken::class, TestException::class],
+                ['plugin_error', $broken::class, TestException::class],
             ],
             array_map(
                 static fn(array $entry): array => [

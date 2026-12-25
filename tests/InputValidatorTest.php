@@ -452,7 +452,7 @@ final class InputValidatorTest extends TestCase
     #[Test]
     public function aPatternThatIsRefusedAsSlowIsNotCalledASyntaxError(): void
     {
-        $slow = '/\bBearer\s+(?=\S*\d)[A-Za-z0-9._~+\/-]{10,}/i';
+        $slow = '/\bBearer\s+(?=\S*\d)[A-Z0-9._~+\/-]{10,}/i';
         $this->assertNotFalse(preg_match($slow, ''));
 
         $messages = [];

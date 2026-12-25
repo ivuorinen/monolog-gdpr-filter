@@ -82,6 +82,10 @@ final class DefaultPatterns
         $dash = self::DASH;
         $space = self::SPACE;
         $letter = self::LETTER;
+        // The part of an email address before the @, and a mask such as ***CC***. The checks for slow
+        // patterns would take a literal "+" or "*" for a repetition, hence the character codes.
+        $local = $letter . '\d._%\x2B-';
+        $mask = '\x2A{3}[A-Za-z0-9]{2,12}\x2A{3}';
         $separator = '[\s' . self::DASH . ']';
         $gap = "[{$space}{$dash}]";
         $incomplete = "(?<!\d{10}|{$gap}\d{2}{$gap}\d{7}|{$gap}\d{3}{$gap}\d{7})";
@@ -91,6 +95,14 @@ final class DefaultPatterns
             // part of it and leave the rest readable. The two conditions keep out IBANs (capital
             // letters and digits) and insurance card numbers (digits and hyphens).
             '/^(?![A-Z\d]+$)(?![\d-]+$)[A-Za-z0-9_-]{20,}$/' => Mask::MASK_APIKEY,
+
+            // Credentials. A token can contain a number in the form of a card, and masking only
+            // that number would leave the rest readable.
+            // Bearer tokens (JWT, at least 10 chars after Bearer)
+            "/{$start}Bearer [A-Za-z0-9\-\._~\+\/]{10,}/" => Mask::MASK_TOKEN,
+            // The scheme is case-insensitive. A digit is required, or "bearer certificate" would
+            // match. The limits keep PatternValidator from taking the pattern for a slow one.
+            "/{$start}Bearer\s{1,4}(?=\S{0,200}\d)[A-Za-z0-9._~+\/-]{10,}/i" => Mask::MASK_TOKEN,
 
             // Personal / national identifiers
             // Finnish SSN (HETU)
@@ -158,20 +170,16 @@ final class DefaultPatterns
                 . "|[{$space}]?\(\d|\){$gap}?\d){6,14}(?!\d)/ui" => Mask::MASK_PHONE,
             // Shorter ones and other groupings (E.164, +countrycode...)
             '/(?<![\d+])\+\d{1,3}[\s-]?\d{1,4}[\s-]?\d{1,4}[\s-]?\d{1,9}\b/' => Mask::MASK_PHONE,
-            // Email address, also with the percent-encoded @ of a URL. A match starts only at the
-            // first character of a run or directly after another match. Otherwise the search
-            // takes quadratic time without the JIT.
-            "/(?:\G|(?<![{$letter}\d._%+-]))[{$letter}\d._%+-]+(?:@|%40)[{$letter}\d.-]+"
-                . "\.[{$letter}]{2,}/u" => Mask::MASK_EMAIL,
-
-            // Credentials
-            // Bearer tokens (JWT, at least 10 chars after Bearer)
-            "/{$start}Bearer [A-Za-z0-9\-\._~\+\/]{10,}/" => Mask::MASK_TOKEN,
-            // The scheme is case-insensitive. A digit is required, or "bearer certificate" would
-            // match. The limits keep PatternValidator from taking the pattern for a slow one.
-            "/{$start}Bearer\s{1,4}(?=\S{0,200}\d)[A-Za-z0-9._~+\/-]{10,}/i" => Mask::MASK_TOKEN,
-            // Stripe-style secret keys
+            // Stripe-style secret keys. They precede email addresses, because a domain can end
+            // in ".sk".
             "/{$start}sk_(?:live|test)_[A-Za-z0-9]{16,}{$end}/" => Mask::MASK_APIKEY,
+            // Email address, also with the percent-encoded @ of a URL. The patterns above can have
+            // masked a number in it, so it may contain a mask. A match starts only at the first
+            // character of a run or directly after another match. Otherwise the search takes
+            // quadratic time without the JIT.
+            "/(?:\G|(?<![{$local}]))(?:[{$local}]+|{$mask}[{$local}]{0,200})"
+                . "(?:{$mask}[{$local}]{0,200}){0,9}(?:@|%40)[{$letter}\d.-]+\.[{$letter}]{2,}/u"
+                => Mask::MASK_EMAIL,
 
             // Network identifiers
             // MAC addresses — must precede IPv6, which also matches colon-separated hex

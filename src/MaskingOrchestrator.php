@@ -130,13 +130,16 @@ final class MaskingOrchestrator
         }
 
         if ($this->customCallbacks !== []) {
-            $processedFields = array_merge(
-                $processedFields,
-                $this->contextProcessor->processCustomCallbacks($accessor, $processedFields)
+            $processedFields += $this->contextProcessor->processCustomCallbacks(
+                $accessor,
+                $processedFields
             );
         }
 
-        return $this->recursiveProcessor->processContext($accessor->all(), $processedFields);
+        return $this->recursiveProcessor->processContext(
+            $accessor->all(),
+            array_merge(...array_values($processedFields))
+        );
     }
 
     /**

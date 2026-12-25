@@ -199,12 +199,19 @@ final class StreamingProcessor
     /**
      * Report the number of records that were read and masked.
      *
-     * They differ when a record cannot be processed.
+     * They differ when a record cannot be processed. A failing audit logger must neither stop the
+     * stream nor hide an error of the input, so the failure goes to PHP's error log.
      */
     private function auditChunk(int $read, int $masked): void
     {
-        if ($this->auditLogger !== null) {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        try {
             ($this->auditLogger)('streaming.processed', $read, $masked);
+        } catch (Throwable $e) {
+            error_log('GDPR audit logger failed: ' . $e::class);
         }
     }
 

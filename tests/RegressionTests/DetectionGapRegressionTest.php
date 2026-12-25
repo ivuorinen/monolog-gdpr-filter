@@ -119,6 +119,36 @@ final class DetectionGapRegressionTest extends TestCase
                 'born ' . Mask::MASK_DOB,
             ],
 
+            // A number inside a longer value must not hide a part of it only
+            'card number in an email' => [
+                'to alice_4111111111111111@example.com now',
+                'to ' . Mask::MASK_EMAIL . ' now',
+            ],
+            'HETU in an email' => [
+                'to alice.131052-308T@example.com now',
+                'to ' . Mask::MASK_EMAIL . ' now',
+            ],
+            'card number in a token' => [
+                'auth Bearer abcdefghij_4111111111111111_klmnopqrst',
+                'auth ' . Mask::MASK_TOKEN,
+            ],
+            'card number in a lower case token' => [
+                'auth bearer abcdefghij-4111111111111111-klmnopqrst',
+                'auth ' . Mask::MASK_TOKEN,
+            ],
+            'grouped card number before an email' => [
+                'to 4111 1111 1111 1111_jane@example.com',
+                'to ' . Mask::MASK_EMAIL,
+            ],
+            'two numbers in an email' => [
+                'to 4111111111111111.a.131052-308T%40example.com',
+                'to ' . Mask::MASK_EMAIL,
+            ],
+            'secret key after an email' => [
+                'to jane@example.com.sk_test_' . 'abcdefghijklmnop',
+                'to ' . Mask::MASK_EMAIL . '.' . Mask::MASK_APIKEY,
+            ],
+
             // Next to a letter outside ASCII, where \b depended on the locale
             'SSN after a letter with a tilde' => ['Tõ123-45-6789', 'Tõ' . Mask::MASK_USSSN],
         ];

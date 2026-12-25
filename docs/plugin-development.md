@@ -500,8 +500,8 @@ public function getName(): string
 ### 3. Handle Errors Gracefully
 
 When a hook throws an exception, its message or context is replaced with `***REDACTED***`, because nobody
-knows what the hook would have hidden. The audit logger receives a `plugin_error` entry with the plugin
-name and the exception class. Catch exceptions yourself to keep the rest of the data:
+knows what the hook would have hidden. The audit logger receives a `plugin_error` entry with the class
+of the plugin and of the exception. Catch exceptions yourself to keep the rest of the data:
 
 ```php
 public function preProcessContext(array $context): array

@@ -141,8 +141,13 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
             return false;
         }
 
-        /** @psalm-suppress ArgumentTypeCoercion - Pattern checked for null above */
-        return @preg_match($pattern, '') !== false;
+        try {
+            /** @psalm-suppress ArgumentTypeCoercion - Pattern checked for null above */
+            return @preg_match($pattern, '') !== false;
+        } catch (Throwable) {
+            // Some error handlers throw for a suppressed warning too
+            return false;
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\RegressionTests;
 
+use ArrayObject;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
@@ -439,5 +440,24 @@ final class MaskingPipelineRegressionTest extends TestCase
             )
         );
         $this->assertSame(['id', TestConstants::FIELD_USER_NAME, 'id', 'id'], $audit);
+    }
+
+    /**
+     * The object stays the same instance when somebody writes to it on the way to the channel.
+     */
+    public function testAnObjectThatChangesAfterItWasMaskedIsMaskedAgain(): void
+    {
+        $processor = $this->createProcessor(DefaultPatterns::get());
+        $user = new ArrayObject();
+        $masked = $processor->getOrchestrator()->processContext(['user' => $user, 'list' => [$user]]);
+        $context = [];
+
+        $processor->logMasked($masked, function (array $entry) use ($processor, &$context): void {
+            $entry['user'][TestConstants::CONTEXT_EMAIL] = TestConstants::EMAIL_TEST;
+            $context = $processor($this->createLogRecord('x', $entry))->context;
+        });
+
+        $email = [TestConstants::CONTEXT_EMAIL => Mask::MASK_EMAIL];
+        $this->assertSame(['user' => $email, 'list' => [$email]], $context);
     }
 }

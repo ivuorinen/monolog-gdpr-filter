@@ -45,7 +45,10 @@ final class ContextProcessorTest extends TestCase
         ]);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame([TestConstants::CONTEXT_EMAIL], $processed);
+        $this->assertSame(
+            [TestConstants::CONTEXT_EMAIL => [[TestConstants::CONTEXT_EMAIL]]],
+            $processed
+        );
         $this->assertSame('***@example.com', $accessor->get(TestConstants::CONTEXT_EMAIL));
     }
 
@@ -62,7 +65,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['secret' => 'confidential', 'public' => 'data']);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame(['secret'], $processed);
+        $this->assertSame(['secret' => [['secret']]], $processed);
         $this->assertFalse($accessor->has('secret'));
         $this->assertTrue($accessor->has('public'));
     }
@@ -84,7 +87,10 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor([TestConstants::CONTEXT_PASSWORD => 'secret123']);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame([TestConstants::CONTEXT_PASSWORD], $processed);
+        $this->assertSame(
+            [TestConstants::CONTEXT_PASSWORD => [[TestConstants::CONTEXT_PASSWORD]]],
+            $processed
+        );
         $this->assertSame(
             TestConstants::MASK_REDACTED_BRACKETS,
             $accessor->get(TestConstants::CONTEXT_PASSWORD)
@@ -186,7 +192,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['name' => 'john']);
         $processed = $processor->processCustomCallbacks($accessor);
 
-        $this->assertSame(['name'], $processed);
+        $this->assertSame(['name' => [['name']]], $processed);
         $this->assertSame('JOHN', $accessor->get('name'));
     }
 
@@ -238,7 +244,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['field' => 'value']);
         $processed = $processor->processCustomCallbacks($accessor);
 
-        $this->assertSame(['field'], $processed);
+        $this->assertSame(['field' => [['field']]], $processed);
         // The field was meant to be masked, so its value must not survive the exception
         $this->assertSame(MaskConstants::MASK_REDACTED, $accessor->get('field'));
         // Should log the error

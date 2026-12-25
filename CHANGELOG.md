@@ -119,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them too
 - `StreamingProcessor` returns each record before it reads the next one. It writes one
   `streaming.processed` audit entry per chunk, with the number of records that were read and masked,
-  instead of one entry per record
+  instead of one entry per record. An exception from its audit logger no longer stops the stream
 - The default patterns have a different text, which is their key in the array. Code that removes or
   replaces one by its key has to look for the mask instead, for example with `array_search()`
 - An exception from a hook of a plugin no longer reaches the application. The message or context of

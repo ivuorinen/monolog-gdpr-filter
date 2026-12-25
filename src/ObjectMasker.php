@@ -82,9 +82,8 @@ final class ObjectMasker
     /**
      * Get the items of an object to which a field rule can apply.
      *
-     * An object that cannot be read has none. mask() then replaces it as a whole.
-     *
      * @return array<array-key, mixed>
+     * @throws Throwable When the object cannot be read
      */
     public static function itemsOf(object $object): array
     {
@@ -92,11 +91,7 @@ final class ObjectMasker
             return [];
         }
 
-        try {
-            $plain = self::toPlainValue($object);
-        } catch (Throwable) {
-            return [];
-        }
+        $plain = self::toPlainValue($object);
 
         return is_array($plain) ? $plain : [];
     }
