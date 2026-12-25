@@ -32,9 +32,11 @@ final class DocumentationTest extends TestCase
     public static function exampleProvider(): \Generator
     {
         $root = dirname(__DIR__, 2);
+        // Not one pattern with braces, because Alpine Linux does not support GLOB_BRACE
         $files = array_merge(
             (array) glob($root . '/*.md'),
-            (array) glob($root . '/{docs,examples}/*.md', GLOB_BRACE)
+            (array) glob($root . '/docs/*.md'),
+            (array) glob($root . '/examples/*.md')
         );
 
         foreach ($files as $file) {

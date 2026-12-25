@@ -34,4 +34,6 @@ FILTER_REGEX_EXCLUDE: >
 PHP_PHPCS_CLI_LINT_MODE: project
 PHP_PHPCS_ARGUMENTS: "--warning-severity=0"
 PHP_PSALM_CLI_LINT_MODE: project
+# The Psalm in the MegaLinter image is older than the project's and cannot load its plugins.
+PHP_PSALM_CLI_EXECUTABLE: vendor/bin/psalm
 PHP_PSALM_ARGUMENTS: "--memory-limit=1G"

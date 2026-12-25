@@ -356,7 +356,7 @@ final class StreamingProcessorTest extends TestCase
             $this->assertSame(0o640, (int) fileperms($file) & 0o777);
             // A process that has the log open would go on writing to a replaced file
             $this->assertSame($inode, fileinode($file));
-            $this->assertSame([$file], glob($directory . '/{,.}[!.]*', GLOB_BRACE));
+            $this->assertSame(['.', '..', 'app.log'], scandir($directory));
         } finally {
             unlink($file);
             rmdir($directory);
