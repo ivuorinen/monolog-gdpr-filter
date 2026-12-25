@@ -8,7 +8,6 @@ use Ivuorinen\MonologGdprFilter\Audit\AuditContext;
 use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
 use Ivuorinen\MonologGdprFilter\Audit\StructuredAuditLogger;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
@@ -28,14 +27,6 @@ final class StructuredAuditLoggerTest extends TestCase
     {
         parent::setUp();
         $this->logs = [];
-        RateLimiter::clearAll();
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        RateLimiter::clearAll();
-        parent::tearDown();
     }
 
     /**

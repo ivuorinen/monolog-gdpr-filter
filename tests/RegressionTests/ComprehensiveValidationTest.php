@@ -14,7 +14,6 @@ use Monolog\LogRecord;
 use Monolog\Level;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
@@ -32,15 +31,13 @@ use Tests\TestConstants;
  *
  * Critical Bug Fixes Validated:
  * 1. Type System Bug - Data type masking accepts all PHP types
- * 2. Memory Leak Fix - RateLimiter has cleanup mechanisms
- * 3. ReDoS Protection - Enhanced regex validation
- * 4. Error Sanitization - Sensitive info removed from error messages
- * 5. Laravel Integration - Fixed undefined variables and imports
+ * 2. ReDoS Protection - Enhanced regex validation
+ * 3. Error Sanitization - Sensitive info removed from error messages
+ * 4. Laravel Integration - Fixed undefined variables and imports
  *
  * @psalm-api
  */
 #[CoversClass(GdprProcessor::class)]
-#[CoversClass(RateLimiter::class)]
 #[CoversClass(RateLimitedAuditLogger::class)]
 class ComprehensiveValidationTest extends TestCase
 {
@@ -55,8 +52,6 @@ class ComprehensiveValidationTest extends TestCase
     {
         parent::setUp();
 
-        // Clear any static state before each test
-        RateLimiter::clearAll();
         $this->auditLog = [];
 
         // Create audit logger that captures all events
@@ -133,32 +128,6 @@ class ComprehensiveValidationTest extends TestCase
     }
 
     /**
-     * COMPREHENSIVE VALIDATION: Memory management prevents unbounded growth
-     *
-     * This validates the fix for memory leaks in RateLimiter where static
-     * arrays would accumulate indefinitely without cleanup.
-     */
-    #[Test]
-    public function memoryManagementPreventsUnboundedGrowth(): void
-    {
-        RateLimiter::setCleanupInterval(60);
-        $abandoned = new RateLimiter(5, 2);
-        $active = new RateLimiter(5, 2);
-
-        for ($i = 0; $i < 100; $i++) {
-            $abandoned->isAllowed('memory_test_key_' . $i);
-        }
-
-        $this->assertSame(100, RateLimiter::getMemoryStats()['total_keys']);
-
-        // The next request to any limiter cleans up all of them
-        $this->letTimePass(60);
-        $active->isAllowed('cleanup_trigger');
-
-        $this->assertSame(1, RateLimiter::getMemoryStats()['total_keys']);
-    }
-
-    /**
      * COMPREHENSIVE VALIDATION: Enhanced ReDoS protection catches dangerous patterns
      *
      * This validates improvements to regex pattern validation that better
@@ -176,7 +145,7 @@ class ComprehensiveValidationTest extends TestCase
             '/([a-zA-Z]+)*/',   // Character class with nested quantifier
         ];
 
-        $accepted = array_filter($dangerousPatterns, PatternValidator::create()->validate(...));
+        $accepted = array_filter($dangerousPatterns, new PatternValidator()->validate(...));
 
         $this->assertSame([], $accepted);
     }
@@ -278,44 +247,6 @@ class ComprehensiveValidationTest extends TestCase
 
             // Clear audit log for next scenario
             $this->auditLog = [];
-        }
-    }
-
-    /**
-     * COMPREHENSIVE VALIDATION: Rate limiter provides memory statistics
-     *
-     * This validates that rate limiter exposes memory usage statistics
-     * for monitoring and debugging purposes.
-     */
-    #[Test]
-    public function rateLimiterProvidesMemoryStatistics(): void
-    {
-        $rateLimiter = new RateLimiter(10, 60);
-
-        // Add some requests
-        for ($i = 0; $i < 15; $i++) {
-            $rateLimiter->isAllowed('stats_test_key_' . $i);
-        }
-
-        $stats = RateLimiter::getMemoryStats();
-
-        // Validate required statistics are present
-        $this->assertArrayHasKey('total_keys', $stats);
-        $this->assertArrayHasKey('total_timestamps', $stats);
-        $this->assertArrayHasKey('estimated_memory_bytes', $stats);
-        $this->assertArrayHasKey('last_cleanup', $stats);
-        $this->assertArrayHasKey('cleanup_interval', $stats);
-
-        // Validate reasonable values
-        $this->assertGreaterThan(0, $stats['total_keys']);
-        $this->assertGreaterThan(0, $stats['total_timestamps']);
-        $this->assertGreaterThan(0, $stats['estimated_memory_bytes']);
-        $this->assertIsInt($stats['last_cleanup']);
-        $this->assertGreaterThan(0, $stats['cleanup_interval']);
-
-        $json = json_encode($stats);
-        if ($json === false) {
-            $this->fail('RateLimiter::getMemoryStats() returned false');
         }
     }
 
@@ -515,14 +446,5 @@ class ComprehensiveValidationTest extends TestCase
         }
 
         return ['level' => $this->createDeepArray($depth - 1)];
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clean up any static state
-        RateLimiter::clearAll();
-
-        parent::tearDown();
     }
 }

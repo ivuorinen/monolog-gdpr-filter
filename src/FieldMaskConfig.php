@@ -183,45 +183,6 @@ final readonly class FieldMaskConfig
     }
 
     /**
-     * Create from array representation.
-     *
-     * @param array<string, mixed> $data
-     *
-     * @throws InvalidConfigurationException|InvalidRegexPatternException When data contains invalid values
-     */
-    public static function fromArray(array $data): self
-    {
-        $type = $data['type'] ?? self::REPLACE;
-        $replacement = $data['replacement'] ?? null;
-
-        // Validate type
-        $validTypes = [self::MASK_REGEX, self::REMOVE, self::REPLACE];
-        if (!in_array($type, $validTypes, true)) {
-            $validList = implode(', ', $validTypes);
-            throw InvalidConfigurationException::forParameter(
-                'type',
-                $type,
-                sprintf("Must be one of: %s", $validList)
-            );
-        }
-
-        // Validate replacement for REPLACE type - only when explicitly provided
-        if (
-            $type === self::REPLACE &&
-            array_key_exists('replacement', $data) &&
-            ($replacement === null || trim($replacement) === '')
-        ) {
-            throw InvalidConfigurationException::forParameter(
-                'replacement',
-                null,
-                'Cannot be null or empty for REPLACE type'
-            );
-        }
-
-        return new self($type, $replacement);
-    }
-
-    /**
      * Validate if a regex pattern is syntactically correct.
      *
      * @param string $pattern The regex pattern to validate

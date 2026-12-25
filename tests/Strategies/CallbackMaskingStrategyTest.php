@@ -156,12 +156,15 @@ final class CallbackMaskingStrategyTest extends TestCase
 
     public function testConstantFactoryMethod(): void
     {
-        $strategy = CallbackMaskingStrategy::constant(TestConstants::FIELD_USER_SSN, MaskConstants::MASK_SSN_PATTERN);
+        $strategy = CallbackMaskingStrategy::constant(
+            TestConstants::FIELD_USER_SSN,
+            TestConstants::MASK_SSN_PATTERN
+        );
         $record = $this->createLogRecord();
 
         $result = $strategy->mask(TestConstants::SSN_US, TestConstants::FIELD_USER_SSN, $record);
 
-        $this->assertSame(MaskConstants::MASK_SSN_PATTERN, $result);
+        $this->assertSame(TestConstants::MASK_SSN_PATTERN, $result);
     }
 
     public function testHashFactoryMethod(): void

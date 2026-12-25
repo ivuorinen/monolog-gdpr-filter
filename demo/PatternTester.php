@@ -116,13 +116,10 @@ final class PatternTester
                 ];
             };
 
-            // Convert field paths to FieldMaskConfig
-            $configuredPaths = $this->convertFieldPathsToConfig($fieldPaths);
-
             // Create processor
             $processor = new GdprProcessor(
                 patterns: $patterns,
-                fieldPaths: $configuredPaths,
+                fieldPaths: $fieldPaths,
                 auditLogger: $auditLogger
             );
 
@@ -270,22 +267,6 @@ final class PatternTester
         }
 
         return ['valid' => true, 'error' => null];
-    }
-
-    /**
-     * Convert field paths to configuration array.
-     *
-     * @param array<string, string|FieldMaskConfig> $fieldPaths
-     * @return array<string, string|FieldMaskConfig>
-     */
-    private function convertFieldPathsToConfig(array $fieldPaths): array
-    {
-        $configuredPaths = [];
-        foreach ($fieldPaths as $path => $config) {
-            // Accept both FieldMaskConfig instances and strings
-            $configuredPaths[$path] = $config;
-        }
-        return $configuredPaths;
     }
 
     /**

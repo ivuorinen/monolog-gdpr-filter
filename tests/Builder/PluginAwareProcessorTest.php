@@ -46,7 +46,7 @@ final class PluginAwareProcessorTest extends TestCase
         };
 
         $processor = GdprProcessorBuilder::create()
-            ->addPattern('/TEST/', MaskConstants::MASK_BRACKETS)
+            ->addPattern('/TEST/', TestConstants::MASK_MASKED_BRACKETS)
             ->addPlugin($plugin)
             ->buildWithPlugins();
 

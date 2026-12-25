@@ -9,7 +9,6 @@ use Closure;
 use TypeError;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 
 /**
  * Test rate-limited audit logging functionality.
@@ -26,14 +25,6 @@ class RateLimitedAuditLoggerTest extends TestCase
     {
         parent::setUp();
         $this->logStorage = [];
-        RateLimiter::clearAll();
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        RateLimiter::clearAll();
-        parent::tearDown();
     }
 
     /**
@@ -210,26 +201,6 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertFalse($rateLimitedLogger->isOperationAllowed('json_operations'));
         // Other operations should still be allowed
         $this->assertTrue($rateLimitedLogger->isOperationAllowed('regex_operations'));
-    }
-
-    public function testClearRateLimitData(): void
-    {
-        $baseLogger = $this->createTestAuditLogger();
-        $rateLimitedLogger = new RateLimitedAuditLogger($baseLogger, 1, 60);
-
-        // Use up the limit
-        $rateLimitedLogger('test_operation', 'original1', 'masked1');
-        $rateLimitedLogger('test_operation', 'original2', 'masked2'); // Should be blocked
-
-        $this->assertCount(2, $this->logStorage); // 1 successful + 1 rate limit warning
-
-        // Clear rate limit data
-        $rateLimitedLogger->clearRateLimitData();
-
-        // Should be able to log again
-        $this->logStorage = []; // Clear log storage for clean test
-        $rateLimitedLogger('test_operation', 'original3', 'masked3');
-        $this->assertCount(1, $this->logStorage);
     }
 
     public function testOperationTypeClassification(): void

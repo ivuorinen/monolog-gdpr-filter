@@ -18,17 +18,6 @@ use PHPUnit\Framework\TestCase;
 final class PackageManifestTest extends TestCase
 {
     /**
-     * Composer loads "autoload.files" in every consuming application, in dependency order.
-     *
-     * The stubs define app(), config() and env() when they do not exist yet. Loaded before
-     * Laravel's own helpers they win, and then app() returns null in the whole application.
-     */
-    public function testHelperStubsAreNotLoadedInConsumingApplications(): void
-    {
-        $this->assertArrayNotHasKey('files', $this->manifest()['autoload']);
-    }
-
-    /**
      * Without this entry the configuration, the commands and the facade do not exist in an
      * application, although the documentation describes them.
      */

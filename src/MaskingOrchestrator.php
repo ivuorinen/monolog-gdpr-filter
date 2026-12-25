@@ -6,8 +6,7 @@ namespace Ivuorinen\MonologGdprFilter;
 
 use Error;
 use Throwable;
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
-use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 
 /**
  * Coordinates masking operations across different processors.
@@ -27,7 +26,6 @@ final class MaskingOrchestrator
     private readonly JsonMasker $jsonMasker;
     private readonly ContextProcessor $contextProcessor;
     private readonly RecursiveProcessor $recursiveProcessor;
-    private readonly ArrayAccessorFactory $arrayAccessorFactory;
 
     /**
      * @var callable(string,mixed,mixed):void|null
@@ -41,9 +39,8 @@ final class MaskingOrchestrator
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
      * @param int $maxDepth Maximum recursion depth for nested structures
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
      *
-     * The parameters are not validated here. Use create() for that.
+     * The parameters are not validated here. GdprProcessor does that.
      */
     public function __construct(
         private readonly array $patterns,
@@ -51,18 +48,16 @@ final class MaskingOrchestrator
         private readonly array $customCallbacks = [],
         ?callable $auditLogger = null,
         int $maxDepth = 100,
-        array $dataTypeMasks = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
+        array $dataTypeMasks = []
     ) {
         foreach (array_keys($patterns) as $pattern) {
             PatternValidator::reportExponentialPattern((string) $pattern);
         }
 
         $this->auditLogger = $auditLogger;
-        $this->arrayAccessorFactory = $arrayAccessorFactory ?? ArrayAccessorFactory::default();
 
         // Initialize data type masker
-        $dataTypeMasker = new DataTypeMasker($dataTypeMasks, $this->audit(...));
+        $dataTypeMasker = new DataTypeMasker($dataTypeMasks);
 
         // Initialize recursive processor for data structure processing
         $this->recursiveProcessor = new RecursiveProcessor(
@@ -85,50 +80,6 @@ final class MaskingOrchestrator
             $customCallbacks,
             $this->audit(...),
             $this->regExpMessage(...)
-        );
-    }
-
-    /**
-     * Create an orchestrator with validated parameters.
-     *
-     * @param array<string,string> $patterns Regex pattern => replacement
-     * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
-     * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
-     * @param int $maxDepth Maximum recursion depth for nested structures
-     * @param array<string,string> $dataTypeMasks Type-based masking
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
-     *
-     * @throws InvalidConfigurationException When any parameter is invalid
-     */
-    public static function create(
-        array $patterns,
-        array $fieldPaths = [],
-        array $customCallbacks = [],
-        ?callable $auditLogger = null,
-        int $maxDepth = 100,
-        array $dataTypeMasks = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
-    ): self {
-        // Validate all parameters
-        InputValidator::validateAll(
-            $patterns,
-            $fieldPaths,
-            $customCallbacks,
-            $auditLogger,
-            $maxDepth,
-            $dataTypeMasks,
-            []
-        );
-
-        return new self(
-            $patterns,
-            $fieldPaths,
-            $customCallbacks,
-            $auditLogger,
-            $maxDepth,
-            $dataTypeMasks,
-            $arrayAccessorFactory
         );
     }
 
@@ -191,7 +142,7 @@ final class MaskingOrchestrator
      */
     private function maskContext(array $context): array
     {
-        $accessor = $this->arrayAccessorFactory->create($context);
+        $accessor = new DotArrayAccessor($context);
         $processedFields = [];
 
         if ($this->fieldPaths !== []) {
@@ -330,27 +281,11 @@ final class MaskingOrchestrator
     }
 
     /**
-     * Get the context processor for direct access.
-     */
-    public function getContextProcessor(): ContextProcessor
-    {
-        return $this->contextProcessor;
-    }
-
-    /**
      * Get the recursive processor for direct access.
      */
     public function getRecursiveProcessor(): RecursiveProcessor
     {
         return $this->recursiveProcessor;
-    }
-
-    /**
-     * Get the array accessor factory.
-     */
-    public function getArrayAccessorFactory(): ArrayAccessorFactory
-    {
-        return $this->arrayAccessorFactory;
     }
 
     /**

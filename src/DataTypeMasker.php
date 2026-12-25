@@ -16,11 +16,9 @@ final class DataTypeMasker
 {
     /**
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
-     * @param callable(string, mixed, mixed):void|null $auditLogger
      */
     public function __construct(
-        private readonly array $dataTypeMasks,
-        private $auditLogger = null
+        private readonly array $dataTypeMasks
     ) {}
 
     /**
@@ -142,81 +140,5 @@ final class DataTypeMasker
         }
 
         return [$mask];
-    }
-
-    /**
-     * Apply data type masking to an entire context structure.
-     *
-     * The processor does not call this any more. RecursiveProcessor::processContext() replaces it
-     * and also respects the depth limit and the array mask, which this traversal ignores.
-     *
-     * @param array<mixed> $context
-     * @param array<string> $processedFields Array of field paths already processed
-     * @param string $currentPath Current dot-notation path for nested processing
-     * @param (callable(array<mixed>|string, int=):(array<mixed>|string))|null $recursiveMaskCallback
-     * @return array<mixed>
-     */
-    public function applyToContext(
-        array $context,
-        array $processedFields = [],
-        string $currentPath = '',
-        ?callable $recursiveMaskCallback = null
-    ): array {
-        $result = [];
-        foreach ($context as $key => $value) {
-            $fieldPath = $currentPath === '' ? (string)$key : $currentPath . '.' . $key;
-
-            // Skip fields that have already been processed by field paths or custom callbacks
-            if (in_array($fieldPath, $processedFields, true)) {
-                $result[$key] = $value;
-                continue;
-            }
-
-            $result[$key] = $this->processFieldValue(
-                $value,
-                $fieldPath,
-                $processedFields,
-                $recursiveMaskCallback
-            );
-        }
-
-        return $result;
-    }
-
-    /**
-     * Process a single field value, applying masking if applicable.
-     *
-     * @param mixed $value
-     * @param string $fieldPath
-     * @param array<string> $processedFields
-     * @param (callable(array<mixed>|string, int=):(array<mixed>|string))|null $recursiveMaskCallback
-     * @return mixed
-     */
-    private function processFieldValue(
-        mixed $value,
-        string $fieldPath,
-        array $processedFields,
-        ?callable $recursiveMaskCallback
-    ): mixed {
-        if (is_array($value)) {
-            return $this->applyToContext($value, $processedFields, $fieldPath, $recursiveMaskCallback);
-        }
-
-        $type = gettype($value);
-        if (!isset($this->dataTypeMasks[$type])) {
-            // No data-type mask for this type. Strings must still go through the regex
-            // masker, otherwise configuring any fieldPath/callback would disable pattern
-            // masking for every other context value.
-            return is_string($value) && $recursiveMaskCallback !== null
-                ? $recursiveMaskCallback($value)
-                : $value;
-        }
-
-        $masked = $this->applyMasking($value, $recursiveMaskCallback);
-        if ($masked !== $value && $this->auditLogger !== null) {
-            ($this->auditLogger)($fieldPath, $value, $masked);
-        }
-
-        return $masked;
     }
 }

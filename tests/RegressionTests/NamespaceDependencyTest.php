@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversNothing]
 final class NamespaceDependencyTest extends TestCase
 {
-    private const array ALLOWED = ['ArrayAccessor', 'Contracts', 'Exceptions'];
+    private const array ALLOWED = ['ArrayAccessor', 'Exceptions'];
 
     public function testTheCoreImportsNoneOfThePartsAroundIt(): void
     {

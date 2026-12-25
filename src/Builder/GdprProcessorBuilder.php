@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Builder;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\CallbackConfigurationTrait;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\FieldPathConfigurationTrait;
 use Ivuorinen\MonologGdprFilter\Builder\Traits\PatternConfigurationTrait;
@@ -34,8 +33,6 @@ final class GdprProcessorBuilder
 
     private int $maxDepth = 100;
 
-    private ?ArrayAccessorFactory $arrayAccessorFactory = null;
-
     /**
      * Create a new builder instance.
      */
@@ -61,15 +58,6 @@ final class GdprProcessorBuilder
     public function withMaxDepth(int $maxDepth): self
     {
         $this->maxDepth = $maxDepth;
-        return $this;
-    }
-
-    /**
-     * Set the array accessor factory.
-     */
-    public function withArrayAccessorFactory(ArrayAccessorFactory $factory): self
-    {
-        $this->arrayAccessorFactory = $factory;
         return $this;
     }
 
@@ -109,8 +97,7 @@ final class GdprProcessorBuilder
             $this->auditLogger,
             $this->maxDepth,
             $this->dataTypeMasks,
-            $this->conditionalRules,
-            $this->arrayAccessorFactory
+            $this->conditionalRules
         );
     }
 

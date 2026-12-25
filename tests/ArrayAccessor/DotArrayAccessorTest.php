@@ -6,24 +6,16 @@ namespace Tests\ArrayAccessor;
 
 use Adbar\Dot;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
 /**
- * Tests for ArrayAccessorInterface implementations.
+ * Tests for DotArrayAccessor.
  *
  * @api
  */
-final class ArrayAccessorInterfaceTest extends TestCase
+final class DotArrayAccessorTest extends TestCase
 {
-    public function testDotArrayAccessorImplementsInterface(): void
-    {
-        $accessor = new DotArrayAccessor([]);
-
-        $this->assertInstanceOf(ArrayAccessorInterface::class, $accessor);
-    }
-
     public function testHasReturnsTrueForExistingPath(): void
     {
         $accessor = new DotArrayAccessor([

@@ -116,34 +116,4 @@ return [
         env('GDPR_LOG_ERROR_RESPONSES', false),
         FILTER_VALIDATE_BOOLEAN
     ),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Performance Settings
-    |--------------------------------------------------------------------------
-    |
-    | Not read by this package. Kept so that applications which refer to these
-    | keys keep working. Pass a chunk size to StreamingProcessor instead.
-    |
-    */
-    'performance' => [
-        'chunk_size' => max(100, min(10000, (int) env('GDPR_CHUNK_SIZE', 1000))),
-        'garbage_collection_threshold' => max(1000, min(100000, (int) env('GDPR_GC_THRESHOLD', 10000))),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Input Validation Settings
-    |--------------------------------------------------------------------------
-    |
-    | Not read by this package. Kept so that applications which refer to these
-    | keys keep working. Changing them has no effect on validation.
-    |
-    */
-    'validation' => [
-        'max_pattern_length' => max(10, min(1000, (int) env('GDPR_MAX_PATTERN_LENGTH', 500))),
-        'max_field_path_length' => max(5, min(500, (int) env('GDPR_MAX_FIELD_PATH_LENGTH', 100))),
-        'allow_empty_patterns' => filter_var(env('GDPR_ALLOW_EMPTY_PATTERNS', false), FILTER_VALIDATE_BOOLEAN),
-        'strict_regex_validation' => filter_var(env('GDPR_STRICT_REGEX_VALIDATION', true), FILTER_VALIDATE_BOOLEAN),
-    ],
 ];

@@ -7,7 +7,6 @@ namespace Tests\Audit;
 use Exception;
 use InvalidArgumentException;
 use Ivuorinen\MonologGdprFilter\Audit\ErrorContext;
-use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -232,6 +231,6 @@ final class ErrorContextTest extends TestCase
         $sanitized = ErrorContext::create('error', $message)->message;
 
         $this->assertStringNotContainsString('hunter2', $sanitized);
-        $this->assertStringContainsString(MaskConstants::MASK_REDACTED_BRACKETS, $sanitized);
+        $this->assertStringContainsString(TestConstants::MASK_REDACTED_BRACKETS, $sanitized);
     }
 }

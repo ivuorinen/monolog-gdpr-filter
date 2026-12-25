@@ -307,22 +307,6 @@ final class ContextProcessorTest extends TestCase
         $this->assertCount(0, $auditLog);
     }
 
-    public function testSetAuditLogger(): void
-    {
-        $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
-        };
-
-        $regexProcessor = fn(string $val): string => $val;
-        $processor = new ContextProcessor([], [], null, $regexProcessor);
-
-        $processor->setAuditLogger($auditLogger);
-        $processor->logAudit('path', 'original', TestConstants::DATA_MASKED);
-
-        $this->assertCount(1, $auditLog);
-    }
-
     public function testProcessCustomCallbacksDoesNotLogWhenValueUnchanged(): void
     {
         $auditLog = [];

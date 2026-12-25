@@ -21,7 +21,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Tests\TestHelpers;
 use Throwable;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
 use stdClass;
 
@@ -34,20 +33,10 @@ use stdClass;
  * @psalm-api
  */
 #[CoversClass(GdprProcessor::class)]
-#[CoversClass(RateLimiter::class)]
 #[CoversClass(RateLimitedAuditLogger::class)]
 class CriticalBugRegressionTest extends TestCase
 {
     use TestHelpers;
-
-    #[\Override]
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Clear any static state
-        RateLimiter::clearAll();
-    }
 
     /**
      * REGRESSION TEST FOR BUG #1: Type System Bug in Data Type Masking
@@ -165,55 +154,6 @@ class CriticalBugRegressionTest extends TestCase
     }
 
     /**
-     * REGRESSION TEST FOR BUG #2: Memory Leak in RateLimiter
-     *
-     * Previously, static $requests array would accumulate indefinitely
-     * without cleanup, causing memory leaks in long-running applications.
-     */
-    #[Test]
-    public function rateLimiterCleansUpOldEntriesAutomatically(): void
-    {
-        RateLimiter::setCleanupInterval(60);
-        $rateLimiter = new RateLimiter(5, 2); // 5 requests per 2 seconds
-
-        for ($i = 0; $i < 50; $i++) {
-            $this->assertTrue($rateLimiter->isAllowed('test_key_' . $i));
-        }
-
-        $this->assertSame(50, RateLimiter::getMemoryStats()['total_keys']);
-
-        $this->letTimePass(60);
-        $rateLimiter->isAllowed('trigger_cleanup');
-
-        $statsAfter = RateLimiter::getMemoryStats();
-        $this->assertSame(1, $statsAfter['total_keys']);
-        $this->assertSame(1, $statsAfter['total_timestamps']);
-    }
-
-    /**
-     * Test that RateLimiter doesn't accumulate unlimited keys
-     */
-    #[Test]
-    public function rateLimiterDoesNotAccumulateUnlimitedKeys(): void
-    {
-        RateLimiter::setCleanupInterval(60);
-        $rateLimiter = new RateLimiter(1, 1);
-        $memory = [];
-
-        for ($minute = 0; $minute < 3; $minute++) {
-            for ($i = 0; $i < 50; $i++) {
-                $rateLimiter->isAllowed(sprintf('test_key_%d_%d', $minute, $i));
-            }
-
-            $memory[] = RateLimiter::getMemoryStats()['estimated_memory_bytes'];
-            $this->letTimePass(60);
-        }
-
-        // 50 keys with one timestamp each, however long the limiter is in use
-        $this->assertSame([2900, 2900, 2900], $memory);
-    }
-
-    /**
      * REGRESSION TEST FOR BUG #3: Race Conditions in Pattern Cache
      *
      * Previously, static pattern cache could cause race conditions in
@@ -299,7 +239,7 @@ class CriticalBugRegressionTest extends TestCase
             $fullPattern = sprintf('/%s/', $pattern);
 
             try {
-                PatternValidator::create()
+                new PatternValidator()
                     ->validateAllPatterns([$fullPattern => TestConstants::DATA_MASKED]);
                 $this->fail('Expected rejection of the pattern: ' . $fullPattern);
             } catch (InvalidRegexPatternException $e) {
@@ -325,7 +265,7 @@ class CriticalBugRegressionTest extends TestCase
         ];
 
         // Should not throw exceptions for safe patterns
-        PatternValidator::create()->validateAllPatterns($safePatterns);
+        new PatternValidator()->validateAllPatterns($safePatterns);
 
         // Should be able to create processor with safe patterns
         $processor = $this->createProcessor(
@@ -483,7 +423,7 @@ class CriticalBugRegressionTest extends TestCase
         }
 
         $processor = $this->createProcessor(
-            patterns: ['/test_data_item/' => MaskConstants::MASK_ITEM],
+            patterns: ['/test_data_item/' => MaskConstants::MASK_MASKED],
             fieldPaths: [],
             customCallbacks: [],
             auditLogger: null,
@@ -513,14 +453,5 @@ class CriticalBugRegressionTest extends TestCase
             $memoryIncrease,
             'Large JSON processing should not use excessive memory'
         );
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        // Clean up any static state
-        RateLimiter::clearAll();
-
-        parent::tearDown();
     }
 }

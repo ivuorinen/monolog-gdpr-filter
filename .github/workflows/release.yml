@@ -74,15 +74,7 @@ jobs:
             echo "content=Release $TAG_NAME" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Archive source code
-        env:
-          TAG_NAME: ${{ steps.tag.outputs.name }}
-        run: |
-          # git archive contains committed files only, so vendor/ cannot end up in the release.
-          # .gitattributes leaves out the files that users do not need.
-          mkdir -p release
-          git archive --format=zip --output="release/monolog-gdpr-filter-$TAG_NAME.zip" HEAD
-
+      # GitHub adds the source archives itself and leaves out what .gitattributes marks export-ignore
       - name: Create Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
@@ -90,4 +82,3 @@ jobs:
           body: ${{ steps.changelog.outputs.content }}
           draft: false
           prerelease: ${{ contains(steps.tag.outputs.name, '-') }}
-          files: ./release/monolog-gdpr-filter-${{ steps.tag.outputs.name }}.zip

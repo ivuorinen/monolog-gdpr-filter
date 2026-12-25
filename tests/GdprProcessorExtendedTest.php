@@ -14,9 +14,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/**
- * @psalm-suppress DeprecatedMethod - Tests for deprecated audit logger factory methods
- */
 #[CoversClass(GdprProcessor::class)]
 final class GdprProcessorExtendedTest extends TestCase
 {
@@ -240,7 +237,7 @@ final class GdprProcessorExtendedTest extends TestCase
     public function maskMessageHandlesComplexNestedJson(): void
     {
         $processor = new GdprProcessor(patterns: [
-            TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::PATTERN_EMAIL_FULL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $message = json_encode([
@@ -258,7 +255,7 @@ final class GdprProcessorExtendedTest extends TestCase
 
         $this->assertStringNotContainsString(TestConstants::EMAIL_TEST, $result);
         $this->assertStringNotContainsString('contact@example.com', $result);
-        $this->assertStringContainsString(MaskConstants::MASK_EMAIL_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_EMAIL_PATTERN, $result);
     }
 
     #[Test]
@@ -305,7 +302,7 @@ final class GdprProcessorExtendedTest extends TestCase
     {
         $processor = $this->createProcessor(
             patterns: [],
-            fieldPaths: [TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN],
+            fieldPaths: [TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN],
             customCallbacks: ['user.id' => fn($v): string => 'ID_' . $v],
             dataTypeMasks: ['integer' => '0']
         );
@@ -324,7 +321,10 @@ final class GdprProcessorExtendedTest extends TestCase
         $result = $processor($record);
 
         $this->assertSame('ID_123', $result->context['user']['id']);
-        $this->assertSame(MaskConstants::MASK_EMAIL_PATTERN, $result->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            TestConstants::MASK_EMAIL_PATTERN,
+            $result->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
         // DataTypeMasker returns integer 0, not string '0'
         $this->assertSame(0, $result->context['user']['age']);
     }
@@ -333,7 +333,7 @@ final class GdprProcessorExtendedTest extends TestCase
     public function invokeWithOnlyPatternsUsesRecursiveMask(): void
     {
         $processor = $this->createProcessor(
-            patterns: [TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN]
+            patterns: [TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN]
         );
 
         $record = $this->createLogRecord(
@@ -347,7 +347,7 @@ final class GdprProcessorExtendedTest extends TestCase
 
         $result = $processor($record);
 
-        $this->assertStringContainsString(MaskConstants::MASK_SSN_PATTERN, $result->message);
-        $this->assertSame(MaskConstants::MASK_SSN_PATTERN, $result->context['nested']['ssn']);
+        $this->assertStringContainsString(TestConstants::MASK_SSN_PATTERN, $result->message);
+        $this->assertSame(TestConstants::MASK_SSN_PATTERN, $result->context['nested']['ssn']);
     }
 }

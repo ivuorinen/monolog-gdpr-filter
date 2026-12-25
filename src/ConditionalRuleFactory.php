@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Closure;
 use InvalidArgumentException;
@@ -17,18 +17,9 @@ use Monolog\LogRecord;
  *
  * This class provides methods to create various types of
  * conditional rules that determine when masking should be applied.
- *
- * Can be used as an instance (for DI) or via static methods (backward compatible).
  */
 final class ConditionalRuleFactory
 {
-    private readonly ArrayAccessorFactory $accessorFactory;
-
-    public function __construct(?ArrayAccessorFactory $accessorFactory = null)
-    {
-        $this->accessorFactory = $accessorFactory ?? ArrayAccessorFactory::default();
-    }
-
     /**
      * Create a conditional rule based on log level.
      *
@@ -78,11 +69,8 @@ final class ConditionalRuleFactory
      */
     public static function createContextFieldRule(string $fieldPath): Closure
     {
-        $factory = ArrayAccessorFactory::default();
-        return function (LogRecord $record) use ($fieldPath, $factory): bool {
-            $accessor = $factory->create($record->context);
-            return $accessor->has($fieldPath);
-        };
+        return static fn(LogRecord $record): bool =>
+            new DotArrayAccessor($record->context)->has($fieldPath);
     }
 
     /**
@@ -95,11 +83,8 @@ final class ConditionalRuleFactory
      */
     public static function createContextValueRule(string $fieldPath, mixed $expectedValue): Closure
     {
-        $factory = ArrayAccessorFactory::default();
-        return function (LogRecord $record) use ($fieldPath, $expectedValue, $factory): bool {
-            $accessor = $factory->create($record->context);
-            return $accessor->get($fieldPath) === $expectedValue;
-        };
+        return static fn(LogRecord $record): bool =>
+            new DotArrayAccessor($record->context)->get($fieldPath) === $expectedValue;
     }
 
     /**
@@ -112,38 +97,5 @@ final class ConditionalRuleFactory
     public static function createChannelBasedRule(array $channels): Closure
     {
         return fn(LogRecord $record): bool => in_array($record->channel, $channels, true);
-    }
-
-    /**
-     * Instance method: Create a context field presence rule.
-     *
-     * @param string $fieldPath Dot-notation path to check
-     *
-     * @psalm-return Closure(LogRecord):bool
-     */
-    public function contextFieldRule(string $fieldPath): Closure
-    {
-        $factory = $this->accessorFactory;
-        return function (LogRecord $record) use ($fieldPath, $factory): bool {
-            $accessor = $factory->create($record->context);
-            return $accessor->has($fieldPath);
-        };
-    }
-
-    /**
-     * Instance method: Create a context field value rule.
-     *
-     * @param string $fieldPath Dot-notation path to check
-     * @param mixed $expectedValue Expected value
-     *
-     * @psalm-return Closure(LogRecord):bool
-     */
-    public function contextValueRule(string $fieldPath, mixed $expectedValue): Closure
-    {
-        $factory = $this->accessorFactory;
-        return function (LogRecord $record) use ($fieldPath, $expectedValue, $factory): bool {
-            $accessor = $factory->create($record->context);
-            return $accessor->get($fieldPath) === $expectedValue;
-        };
     }
 }

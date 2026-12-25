@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Builder;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Builder\GdprProcessorBuilder;
 use Ivuorinen\MonologGdprFilter\Builder\PluginAwareProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
@@ -133,7 +132,7 @@ final class GdprProcessorBuilderTest extends TestCase
         };
 
         $processor = GdprProcessorBuilder::create()
-            ->addFieldPath('field', FieldMaskConfig::replace(MaskConstants::MASK_BRACKETS))
+            ->addFieldPath('field', FieldMaskConfig::replace(TestConstants::MASK_MASKED_BRACKETS))
             ->withAuditLogger($auditLogger)
             ->build();
 
@@ -210,18 +209,6 @@ final class GdprProcessorBuilderTest extends TestCase
 
         // Info should be masked
         $this->assertSame(MaskConstants::MASK_GENERIC . ' message', $processor($infoRecord)->message);
-    }
-
-    public function testWithArrayAccessorFactory(): void
-    {
-        $factory = ArrayAccessorFactory::default();
-
-        $processor = GdprProcessorBuilder::create()
-            ->addPattern(TestConstants::PATTERN_TEST, MaskConstants::MASK_GENERIC)
-            ->withArrayAccessorFactory($factory)
-            ->build();
-
-        $this->assertInstanceOf(GdprProcessor::class, $processor);
     }
 
     public function testAddPlugin(): void

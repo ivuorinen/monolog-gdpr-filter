@@ -124,34 +124,6 @@ class InvalidConfigurationException extends GdprProcessorException
     }
 
     /**
-     * Create an exception for a value that exceeds maximum allowed length.
-     *
-     * @param string $parameter The parameter name
-     * @param int $actualLength The actual length
-     * @param int $maxLength The maximum allowed length
-     * @param Throwable|null $previous Previous exception for chaining
-     */
-    public static function exceedsMaxLength(
-        string $parameter,
-        int $actualLength,
-        int $maxLength,
-        ?Throwable $previous = null
-    ): static {
-        $message = sprintf(
-            "%s length (%d) exceeds maximum allowed length (%d)",
-            ucfirst($parameter),
-            $actualLength,
-            $maxLength
-        );
-
-        return self::withContext($message, [
-            'parameter' => $parameter,
-            'actual_length' => $actualLength,
-            'max_length' => $maxLength,
-        ], 0, $previous);
-    }
-
-    /**
      * Create an exception for an invalid type.
      *
      * @param string $parameter The parameter name

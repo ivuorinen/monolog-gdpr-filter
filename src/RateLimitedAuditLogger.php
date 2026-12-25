@@ -126,14 +126,6 @@ class RateLimitedAuditLogger
     }
 
     /**
-     * Clear all rate limiting data.
-     */
-    public function clearRateLimitData(): void
-    {
-        RateLimiter::clearAll();
-    }
-
-    /**
      * Generate a rate limiting key based on the audit operation.
      *
      * This allows different types of operations to have separate rate limits.

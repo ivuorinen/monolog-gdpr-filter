@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
@@ -35,7 +34,6 @@ class GdprProcessor implements ProcessorInterface
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
      * @param array<string,callable(LogRecord):bool> $conditionalRules Conditional masking rules:
      *                                   rule_name => condition_callback
-     * @param ArrayAccessorFactory|null $arrayAccessorFactory Factory for creating array accessors
      *
      * @throws InvalidConfigurationException When any parameter is invalid
      */
@@ -46,8 +44,7 @@ class GdprProcessor implements ProcessorInterface
         $auditLogger = null,
         int $maxDepth = 100,
         array $dataTypeMasks = [],
-        private readonly array $conditionalRules = [],
-        ?ArrayAccessorFactory $arrayAccessorFactory = null
+        private readonly array $conditionalRules = []
     ) {
         // Validate all constructor parameters using InputValidator
         InputValidator::validateAll(
@@ -67,8 +64,7 @@ class GdprProcessor implements ProcessorInterface
             $customCallbacks,
             $auditLogger,
             $maxDepth,
-            $dataTypeMasks,
-            $arrayAccessorFactory
+            $dataTypeMasks
         );
     }
 
@@ -111,7 +107,6 @@ class GdprProcessor implements ProcessorInterface
      * @param callable(string,mixed,mixed):void $auditLogger The underlying audit logger
      * @param string $profile Rate limiting profile: 'strict', 'default', 'relaxed', or 'testing'
      */
-    #[\Deprecated(message: 'Use AuditLoggerFactory::create()->createRateLimited() instead')]
     public static function createRateLimitedAuditLogger(
         callable $auditLogger,
         string $profile = 'default'
@@ -130,12 +125,10 @@ class GdprProcessor implements ProcessorInterface
      *
      * @psalm-return RateLimitedAuditLogger|Closure(string, mixed, mixed):void
      */
-    #[\Deprecated(message: 'Use AuditLoggerFactory::create()->createArrayLogger() instead')]
     public static function createArrayAuditLogger(
         array &$logStorage,
         bool $rateLimited = false
     ): Closure|RateLimitedAuditLogger {
-        // Built here, because the factory depends on the core and must not be needed by it
         $logger = static function (string $path, mixed $original, mixed $masked) use (&$logStorage): void {
             $logStorage[] = [
                 'path' => $path,

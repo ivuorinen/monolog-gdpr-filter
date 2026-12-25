@@ -18,7 +18,7 @@ use DateTimeImmutable;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
-use ReflectionClass;
+use ReflectionProperty;
 use SplQueue;
 use Stringable;
 
@@ -156,14 +156,11 @@ trait TestHelpers
     }
 
     /**
-     * Make all rate limiters behave as if some seconds had passed.
-     *
-     * Waiting for real took most of the run time of the suite.
+     * Make the requests of a rate limiter older, so that a test does not have to wait.
      */
-    protected function letTimePass(int $seconds): void
+    protected function letTimePass(RateLimiter $limiter, int $seconds): void
     {
-        $class = new ReflectionClass(RateLimiter::class);
-        $requests = $class->getProperty('requests');
+        $requests = new ReflectionProperty(RateLimiter::class, 'requests');
         $older = static function (SplQueue $timestamps) use ($seconds): SplQueue {
             $queue = new SplQueue();
             foreach ($timestamps as $timestamp) {
@@ -173,11 +170,6 @@ trait TestHelpers
             return $queue;
         };
 
-        foreach ($class->getStaticPropertyValue('instances') ?? [] as $limiter => $_) {
-            $requests->setValue($limiter, array_map($older, $requests->getValue($limiter)));
-        }
-
-        $lastCleanup = $class->getStaticPropertyValue('lastCleanup');
-        $class->setStaticPropertyValue('lastCleanup', $lastCleanup - $seconds);
+        $requests->setValue($limiter, array_map($older, $requests->getValue($limiter)));
     }
 }

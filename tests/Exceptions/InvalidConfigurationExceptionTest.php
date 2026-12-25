@@ -81,20 +81,6 @@ class InvalidConfigurationExceptionTest extends TestCase
     }
 
     #[Test]
-    public function exceedsMaxLengthCreatesException(): void
-    {
-        $exception = InvalidConfigurationException::exceedsMaxLength(
-            'field_path',
-            500,
-            255
-        );
-
-        $this->assertInstanceOf(InvalidConfigurationException::class, $exception);
-        $this->assertStringContainsString('Field_path length (500) exceeds maximum', $exception->getMessage());
-        $this->assertStringContainsString('255', $exception->getMessage());
-    }
-
-    #[Test]
     public function invalidTypeCreatesException(): void
     {
         $exception = InvalidConfigurationException::invalidType(

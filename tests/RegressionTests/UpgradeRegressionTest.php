@@ -142,7 +142,7 @@ final class UpgradeRegressionTest extends TestCase
         $pattern = '/^(\w+\s?){2,}$/';
         $this->expectUserDeprecationMessageMatches('/exponential time.*next major version/');
 
-        $this->assertTrue(PatternValidator::create()->validate($pattern));
+        $this->assertTrue(new PatternValidator()->validate($pattern));
 
         $processor = new GdprProcessor([$pattern => '[TEXT]']);
         $this->assertSame('[TEXT]', $processor->regExpMessage('two words'));

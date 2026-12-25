@@ -112,14 +112,6 @@ docker compose exec php composer lint:tool:psalm
 docker compose exec php composer lint:tool:phpstan
 ```
 
-### Testing Multiple PHP Versions
-
-```bash
-# Test with PHP 8.5
-docker compose --profile testing run php85 php -v
-docker compose --profile testing run php85 ./vendor/bin/phpunit
-```
-
 ## Debugging
 
 ### Interactive Shell

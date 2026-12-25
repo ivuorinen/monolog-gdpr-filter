@@ -12,7 +12,6 @@ use Ivuorinen\MonologGdprFilter\Exceptions\GdprProcessorException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\RateLimitedAuditLogger;
-use Ivuorinen\MonologGdprFilter\RateLimiter;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
@@ -22,7 +21,6 @@ use Tests\TestHelpers;
  * Integration tests for GDPR processor with rate-limited audit logging.
  *
  * @api
- * @psalm-suppress DeprecatedMethod - Tests for deprecated audit logger methods
  */
 class GdprProcessorRateLimitingIntegrationTest extends TestCase
 {
@@ -36,14 +34,6 @@ class GdprProcessorRateLimitingIntegrationTest extends TestCase
     {
         parent::setUp();
         $this->auditLogs = [];
-        RateLimiter::clearAll();
-    }
-
-    #[\Override]
-    protected function tearDown(): void
-    {
-        RateLimiter::clearAll();
-        parent::tearDown();
     }
 
     public function testProcessorWithRateLimitedAuditLogger(): void

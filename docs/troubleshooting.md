@@ -485,20 +485,10 @@ $flatContext = iterator_to_array(
 
 **Message:** `Masking operation failed: [details]`
 
-**Cause:** An error occurred during masking.
+**Cause:** A pattern or callback failed in one of the `Strategies` classes. `GdprProcessor` does not throw
+this exception. It replaces the value with `***REDACTED***` and writes an audit entry.
 
-**Solution:** Enable recovery mode:
-
-```php
-<?php
-use Ivuorinen\MonologGdprFilter\Recovery\FallbackMaskStrategy;
-use Ivuorinen\MonologGdprFilter\Recovery\FailureMode;
-
-$fallback = new FallbackMaskStrategy();
-
-// "***STRING***", "***ARRAY***" and so on, without the original value
-$safe = $fallback->getFallback($value, FailureMode::FAIL_SAFE);
-```
+**Solution:** Correct the pattern or callback that the message names.
 
 ### InvalidConfigurationException
 

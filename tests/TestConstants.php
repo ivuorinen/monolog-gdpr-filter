@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests;
 
-use Ivuorinen\MonologGdprFilter\MaskConstants;
-
 /**
  * Constants for test data values.
  *
@@ -163,7 +161,7 @@ final class TestConstants
     public const string EMAIL_JOHN = 'john@example.com';
 
     // Mask placeholders used in tests (bracketed format)
-    public const string MASK_REDACTED_BRACKETS = MaskConstants::MASK_REDACTED_BRACKETS;
+    public const string MASK_REDACTED_BRACKETS = '[REDACTED]';
     public const string MASK_MASKED_BRACKETS = '[MASKED]';
     public const string MASK_SECRET_BRACKETS = '[SECRET]';
     public const string MASK_SSN_BRACKETS = '[SSN]';
@@ -172,6 +170,8 @@ final class TestConstants
     public const string MASK_INT_BRACKETS = '[INT]';
     public const string MASK_ALWAYS_THIS = '[ALWAYS_THIS]';
     public const string MASK_REDACTED_PLAIN = 'REDACTED';
+    public const string MASK_SSN_PATTERN = '***-**-****';
+    public const string MASK_EMAIL_PATTERN = '***@***.***';
 
     // Test values
     public const string VALUE_TEST = 'test value';

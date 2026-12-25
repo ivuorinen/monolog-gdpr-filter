@@ -63,7 +63,7 @@ class FieldMaskConfigTest extends TestCase
     ): void {
         $config = FieldMaskConfig::regexMask($pattern, $replacement);
 
-        foreach ([$config, FieldMaskConfig::fromArray($config->toArray())] as $candidate) {
+        foreach ([$config, FieldMaskConfig::__set_state($config->toArray())] as $candidate) {
             $this->assertSame($pattern, $candidate->getRegexPattern());
             $this->assertSame($replacement, $candidate->getReplacement());
             $this->assertSame($pattern . '::' . $replacement, $candidate->replacement);

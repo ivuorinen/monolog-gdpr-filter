@@ -10,18 +10,9 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/PatternTester.php';
 
 use Ivuorinen\MonologGdprFilter\Demo\PatternTester;
-
-// Auto-load the PatternTester class
-spl_autoload_register(function (string $class): void {
-    if (str_starts_with($class, 'Ivuorinen\\MonologGdprFilter\\Demo\\')) {
-        $file = __DIR__ . '/' . substr($class, strlen('Ivuorinen\\MonologGdprFilter\\Demo\\')) . '.php';
-        if (file_exists($file)) {
-            require_once $file;
-        }
-    }
-});
 
 $tester = new PatternTester();
 

@@ -29,7 +29,6 @@
 
   <plugins>
     <pluginClass class="Psalm\PhpUnitPlugin\Plugin" />
-    <pluginClass class="Guuzen\PsalmEnumPlugin\Plugin" />
     <pluginClass class="Orklah\StrictEquality\Plugin" />
   </plugins>
 

@@ -27,8 +27,6 @@ final class MaskConstants
     public const string MASK_MASKED = '***MASKED***';
     public const string MASK_REDACTED = '***REDACTED***';
     public const string MASK_FILTERED = '***FILTERED***';
-    public const string MASK_BRACKETS = '[MASKED]';
-    public const string MASK_REDACTED_BRACKETS = '[REDACTED]';
 
     // Personal identifiers
     public const string MASK_HETU = '***HETU***';          // Finnish SSN
@@ -41,14 +39,12 @@ final class MaskConstants
     // Financial information
     public const string MASK_IBAN = '***IBAN***';
     public const string MASK_CC = '***CC***';              // Credit Card
-    public const string MASK_CARD = '***CARD***';          // Credit Card (alternative)
     public const string MASK_UKBANK = '***UKBANK***';
     public const string MASK_CABANK = '***CABANK***';
 
     // Contact information
     public const string MASK_EMAIL = '***EMAIL***';
     public const string MASK_PHONE = '***PHONE***';
-    public const string MASK_IP = '***IP***';
 
     // Security tokens and keys
     public const string MASK_TOKEN = '***TOKEN***';
@@ -65,21 +61,6 @@ final class MaskConstants
     // Healthcare
     public const string MASK_MEDICARE = '***MEDICARE***';
     public const string MASK_EHIC = '***EHIC***';          // European Health Insurance Card
-
-    // Custom/Internal
-    public const string MASK_INTERNAL = '***INTERNAL***';
-    public const string MASK_CUSTOMER = '***CUSTOMER***';
-    public const string MASK_NUMBER = '***NUMBER***';
-    public const string MASK_ITEM = '***ITEM***';
-
-    // Custom mask patterns for partial masking
-    public const string MASK_SSN_PATTERN = '***-**-****';      // SSN with format preserved
-    public const string MASK_EMAIL_PATTERN = '***@***.***';    // Email with format preserved
-
-    // Error states
-    public const string MASK_INVALID = '***INVALID***';
-    public const string MASK_TOOLONG = '***TOOLONG***';
-    public const string MASK_ERROR = '***ERROR***';
 
     /**
      * Prevent instantiation.

@@ -69,21 +69,6 @@ final class JsonMasker
     }
 
     /**
-     * Extract a balanced JSON structure starting from the given position.
-     */
-    public function extractBalancedStructure(string $message, int $startPos): ?string
-    {
-        $open = $message[$startPos];
-        $close = $open === '{' ? '}' : ']';
-        $end = $this->readPosition(
-            $this->findBalancedEnds($message, [$open => $close]),
-            $startPos
-        );
-
-        return $end === null ? null : substr($message, $startPos, $end - $startPos + 1);
-    }
-
-    /**
      * Find the closing position for every opening character.
      *
      * Each entry answers the question "where does a scan that starts here, outside a string,
@@ -314,27 +299,5 @@ final class JsonMasker
         }
 
         return $result;
-    }
-
-    /**
-     * Fix empty arrays that should be empty objects in the encoded JSON.
-     */
-    #[\Deprecated(message: <<<'TXT'
-    Superseded by restoreObjectShape(), which compares structures instead
-                 of rewriting the first N `[]` occurrences in the encoded output — that
-                 blind replacement also corrupted `[]` appearing inside string values.
-    TXT)]
-    public function fixEmptyObjects(string $encoded, string $original): string
-    {
-        $originalEmptyObjects = substr_count($original, '{}');
-        $encodedEmptyArrays = substr_count($encoded, '[]');
-
-        if ($originalEmptyObjects > 0 && $encodedEmptyArrays >= $originalEmptyObjects) {
-            for ($i = 0; $i < $originalEmptyObjects; $i++) {
-                $encoded = preg_replace('/\[\]/', '{}', $encoded, 1) ?? $encoded;
-            }
-        }
-
-        return $encoded;
     }
 }

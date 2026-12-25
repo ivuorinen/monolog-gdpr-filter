@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Tests;
 
-use Ivuorinen\MonologGdprFilter\Exceptions\InvalidConfigurationException;
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
-use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
@@ -127,53 +124,11 @@ final class MaskingOrchestratorTest extends TestCase
         $this->assertSame(MaskConstants::MASK_GENERIC . ' string', $result);
     }
 
-    public function testCreateValidatesParameters(): void
-    {
-        $this->expectException(InvalidConfigurationException::class);
-
-        MaskingOrchestrator::create(
-            [],
-            [],
-            [],
-            null,
-            -1 // Invalid depth
-        );
-    }
-
-    public function testCreateWithValidParameters(): void
-    {
-        $orchestrator = MaskingOrchestrator::create(
-            [TestConstants::PATTERN_DIGITS => TestConstants::MASK_DIGITS_BRACKETS],
-            [],
-            [],
-            null,
-            50
-        );
-
-        $result = $orchestrator->regExpMessage('Number: 12345');
-
-        $this->assertSame('Number: [DIGITS]', $result);
-    }
-
-    public function testGetContextProcessor(): void
-    {
-        $orchestrator = new MaskingOrchestrator([]);
-
-        $this->assertInstanceOf(ContextProcessor::class, $orchestrator->getContextProcessor());
-    }
-
     public function testGetRecursiveProcessor(): void
     {
         $orchestrator = new MaskingOrchestrator([]);
 
         $this->assertInstanceOf(RecursiveProcessor::class, $orchestrator->getRecursiveProcessor());
-    }
-
-    public function testGetArrayAccessorFactory(): void
-    {
-        $orchestrator = new MaskingOrchestrator([]);
-
-        $this->assertInstanceOf(ArrayAccessorFactory::class, $orchestrator->getArrayAccessorFactory());
     }
 
     public function testSetAuditLogger(): void
@@ -185,7 +140,7 @@ final class MaskingOrchestratorTest extends TestCase
 
         $orchestrator = new MaskingOrchestrator(
             [],
-            ['field' => FieldMaskConfig::replace(MaskConstants::MASK_BRACKETS)]
+            ['field' => FieldMaskConfig::replace(TestConstants::MASK_MASKED_BRACKETS)]
         );
 
         $orchestrator->setAuditLogger($auditLogger);
@@ -193,23 +148,6 @@ final class MaskingOrchestratorTest extends TestCase
 
         $this->assertCount(1, $logs);
         $this->assertSame('field', $logs[0]['path']);
-    }
-
-    public function testWithCustomArrayAccessorFactory(): void
-    {
-        $customFactory = ArrayAccessorFactory::default();
-
-        $orchestrator = new MaskingOrchestrator(
-            [],
-            [],
-            [],
-            null,
-            100,
-            [],
-            $customFactory
-        );
-
-        $this->assertSame($customFactory, $orchestrator->getArrayAccessorFactory());
     }
 
     public function testProcessWithFieldPathsAndCustomCallbacksCombined(): void
@@ -281,7 +219,7 @@ final class MaskingOrchestratorTest extends TestCase
     public function testReplaceRuleWithoutReplacementStillMasksTheField(): void
     {
         $field = TestConstants::CONTEXT_EMAIL;
-        $rule = FieldMaskConfig::fromArray(['type' => FieldMaskConfig::REPLACE]);
+        $rule = new FieldMaskConfig(FieldMaskConfig::REPLACE);
 
         $this->assertSame(
             [$field => MaskConstants::MASK_MASKED],

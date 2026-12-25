@@ -79,83 +79,7 @@ class RecursiveProcessor
             return ($this->regexProcessor)($data);
         }
 
-        // At this point, we know it's an array due to the string check above
-        return $this->processArrayData($data, $currentDepth);
-    }
-
-    /**
-     * Process array data with a depth check.
-     *
-     * @param array<mixed> $data
-     * @return array<mixed>
-     */
-    public function processArrayData(array $data, int $currentDepth): array
-    {
         return $this->maskItems($data, $currentDepth, null, []);
-    }
-
-    /**
-     * Process a large array.
-     *
-     * Kept for callers of the public method. It used to copy the array in chunks and to force
-     * garbage collection, which was slower than the plain loop and saved no memory.
-     *
-     * @param array<mixed> $data
-     * @param int $chunkSize Not used
-     * @return array<mixed>
-     */
-    public function processLargeArray(array $data, int $currentDepth, int $chunkSize): array
-    {
-        unset($chunkSize);
-
-        return $this->processStandardArray($data, $currentDepth);
-    }
-
-    /**
-     * Process a standard-sized array.
-     *
-     * @param array<mixed> $data
-     * @return array<mixed>
-     */
-    public function processStandardArray(array $data, int $currentDepth): array
-    {
-        $masked = [];
-        foreach ($data as $key => $value) {
-            $masked[$key] = $this->processValue($value, $currentDepth);
-        }
-
-        return $masked;
-    }
-
-    /**
-     * Process a single value (string, array, or other type).
-     *
-     * @param mixed $value
-     *
-     * @psalm-param mixed $value
-     */
-    public function processValue(mixed $value, int $currentDepth): mixed
-    {
-        return $this->maskValue($value, $currentDepth, null, []);
-    }
-
-    /**
-     * Process a string value with regex and data type masking.
-     */
-    public function processStringValue(string $value): string
-    {
-        return $this->maskString($value, null);
-    }
-
-    /**
-     * Process an array value with masking and recursion.
-     *
-     * @param array<mixed> $value
-     * @return array<mixed>
-     */
-    public function processArrayValue(array $value, int $currentDepth): array
-    {
-        return $this->maskArray($value, $currentDepth, null, []);
     }
 
     /**
@@ -286,15 +210,5 @@ class RecursiveProcessor
         if ($this->auditLogger !== null) {
             ($this->auditLogger)($path, $original, $masked);
         }
-    }
-
-    /**
-     * Set the audit logger callable.
-     *
-     * @param callable(string,mixed,mixed):void|null $auditLogger
-     */
-    public function setAuditLogger(?callable $auditLogger): void
-    {
-        $this->auditLogger = $auditLogger;
     }
 }

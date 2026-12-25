@@ -5,17 +5,15 @@ declare(strict_types=1);
 namespace Ivuorinen\MonologGdprFilter\ArrayAccessor;
 
 use Adbar\Dot;
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
 
 /**
- * ArrayAccessor implementation using Adbar\Dot library.
+ * Dot-notation access to an array.
  *
- * This class wraps the Adbar\Dot library to implement ArrayAccessorInterface,
- * allowing the library to be swapped without affecting consuming code.
+ * Wraps Adbar\Dot, because set() has to write a key with a dot in it where get() finds it.
  *
  * @api
  */
-final class DotArrayAccessor implements ArrayAccessorInterface
+final class DotArrayAccessor
 {
     /** @var Dot<array-key, mixed> */
     private readonly Dot $dot;
@@ -38,13 +36,11 @@ final class DotArrayAccessor implements ArrayAccessorInterface
         return new self($data);
     }
 
-    #[\Override]
     public function has(string $path): bool
     {
         return $this->dot->has($path);
     }
 
-    #[\Override]
     public function get(string $path, mixed $default = null): mixed
     {
         return $this->dot->get($path, $default);
@@ -57,7 +53,6 @@ final class DotArrayAccessor implements ArrayAccessorInterface
      * "user". The mask was then stored next to the value that it should have replaced. Flat keys
      * like this are usual in ECS and OpenTelemetry data.
      */
-    #[\Override]
     public function set(string $path, mixed $value): void
     {
         $data = self::withoutReferences($this->dot->all(), explode('.', $path));
@@ -74,7 +69,6 @@ final class DotArrayAccessor implements ArrayAccessorInterface
         }
     }
 
-    #[\Override]
     public function delete(string $path): void
     {
         $data = self::withoutReferences($this->dot->all(), explode('.', $path));
@@ -107,7 +101,9 @@ final class DotArrayAccessor implements ArrayAccessorInterface
         return $copy;
     }
 
-    #[\Override]
+    /**
+     * @return array<string, mixed>
+     */
     public function all(): array
     {
         return $this->dot->all();

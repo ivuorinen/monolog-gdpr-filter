@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fea04072d938bb3daf0f182b0df42232",
+    "content-hash": "fc2fbc235c4db51d46e5eae881fde0ea",
     "packages": [
         {
             "name": "adbario/php-dot-notation",
@@ -2425,54 +2425,6 @@
                 }
             ],
             "time": "2025-12-03T09:33:47+00:00"
-        },
-        {
-            "name": "guuzen/psalm-enum-plugin",
-            "version": "1.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/Guuzen/psalm-enum-plugin.git",
-                "reference": "4d606e76bd56394f9bbde59792faa1cf4a04bace"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/Guuzen/psalm-enum-plugin/zipball/4d606e76bd56394f9bbde59792faa1cf4a04bace",
-                "reference": "4d606e76bd56394f9bbde59792faa1cf4a04bace",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.2",
-                "vimeo/psalm": "^6.0|^7.0"
-            },
-            "require-dev": {
-                "roave/security-advisories": "dev-latest"
-            },
-            "type": "psalm-plugin",
-            "extra": {
-                "psalm": {
-                    "pluginClass": "Guuzen\\PsalmEnumPlugin\\Plugin"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Guuzen\\PsalmEnumPlugin\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Guuzen"
-                }
-            ],
-            "description": "Reports attempts to create enum with a wrong case",
-            "support": {
-                "issues": "https://github.com/Guuzen/psalm-enum-plugin/issues",
-                "source": "https://github.com/Guuzen/psalm-enum-plugin/tree/1.2.0"
-            },
-            "time": "2026-11-09T12:56:26+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",

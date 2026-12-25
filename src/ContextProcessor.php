@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Ivuorinen\MonologGdprFilter\Contracts\ArrayAccessorInterface;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Throwable;
 
@@ -35,11 +35,11 @@ class ContextProcessor
     /**
      * Mask field paths in the context using the configured field masks.
      *
-     * @param ArrayAccessorInterface $accessor
+     * @param DotArrayAccessor $accessor
      * @return string[] Array of processed field paths
      * @psalm-return list<string>
      */
-    public function maskFieldPaths(ArrayAccessorInterface $accessor): array
+    public function maskFieldPaths(DotArrayAccessor $accessor): array
     {
         $processedFields = [];
         foreach ($this->fieldPaths as $path => $config) {
@@ -71,15 +71,17 @@ class ContextProcessor
     /**
      * Process custom callbacks on context fields.
      *
-     * @param ArrayAccessorInterface $accessor
+     * @param DotArrayAccessor $accessor
      * @param list<string> $alreadyProcessed Paths already handled by maskFieldPaths(),
      *                                       which runs the callback itself for any path
      *                                       configured in both places.
      * @return string[] Array of processed field paths
      * @psalm-return list<string>
      */
-    public function processCustomCallbacks(ArrayAccessorInterface $accessor, array $alreadyProcessed = []): array
-    {
+    public function processCustomCallbacks(
+        DotArrayAccessor $accessor,
+        array $alreadyProcessed = []
+    ): array {
         $processedFields = [];
         foreach ($this->customCallbacks as $path => $callback) {
             if (!$accessor->has($path) || in_array($path, $alreadyProcessed, true)) {
@@ -148,7 +150,7 @@ class ContextProcessor
                     $result['remove'] = true;
                     break;
                 case FieldMaskConfig::REPLACE:
-                    // fromArray() accepts a rule without a replacement. Returning null here
+                    // The constructor accepts a rule without a replacement. Returning null here
                     // would leave the value unmasked while the path counts as processed.
                     $result['masked'] = $config->replacement ?? Mask::MASK_MASKED;
                     break;
@@ -251,15 +253,5 @@ class ContextProcessor
             // Only log if the value was actually changed
             call_user_func($this->auditLogger, $path, $original, $masked);
         }
-    }
-
-    /**
-     * Set the audit logger callable.
-     *
-     * @param callable(string,mixed,mixed):void|null $auditLogger
-     */
-    public function setAuditLogger(?callable $auditLogger): void
-    {
-        $this->auditLogger = $auditLogger;
     }
 }

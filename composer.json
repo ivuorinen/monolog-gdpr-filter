@@ -14,7 +14,6 @@
     "ext-tokenizer": "*",
     "armin/editorconfig-cli": "^2.1",
     "ergebnis/composer-normalize": "^2.47",
-    "guuzen/psalm-enum-plugin": "^1.1",
     "illuminate/console": "^12.0 || ^13.0",
     "illuminate/contracts": "^12.0 || ^13.0",
     "illuminate/http": "^12.0 || ^13.0",
@@ -40,10 +39,7 @@
   "autoload-dev": {
     "psr-4": {
       "Tests\\": "tests"
-    },
-    "files": [
-      "stubs/laravel-helpers.php"
-    ]
+    }
   },
   "config": {
     "allow-plugins": {

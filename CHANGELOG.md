@@ -14,8 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StreamingProcessor` for large log files
 - `SerializedDataProcessor` for JSON, `print_r`, `var_export` and `serialize` dumps
 - `KAnonymizer` for generalizing ages, dates, numbers and locations
-- `RetryStrategy` and `FallbackMaskStrategy` for masking operations that fail
-- `RetentionPolicy`, a description of retention periods
 - `StructuredAuditLogger`, `ErrorContext` and `AuditContext`
 - `CallbackMaskingStrategy` with `constant()`, `hash()` and `partial()`
 - Laravel package discovery registers the service provider and the `Gdpr` alias
@@ -129,8 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A conditional rule that throws an exception counts as met, so the record is masked
 - `KAnonymizer` returns `unknown` for incomplete dates and values that are not numbers, and masks a
   location code completely when it is not longer than the visible prefix
-- `RetryStrategy` rejects fewer than one attempt, `RetentionPolicy` rejects negative days and an empty
-  action, `CallbackMaskingStrategy::partial()` rejects negative counts
+- `CallbackMaskingStrategy::partial()` rejects negative counts
 - Laravel: an empty `patterns` array in `config/gdpr.php` means the default patterns
 - Laravel: `auto_register` works now. Remove a processor that you push to the same channel yourself
 - Laravel 12 or 13 is required for the classes in `src/Laravel`
@@ -175,7 +172,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The Laravel helper stubs replaced `app()`, `config()` and `env()` in applications
 - An exception from the audit logger stopped the log call of the application
 - `setAuditLogger()` did not reach all parts of the processor
 - `StructuredAuditLogger` discarded the context that it had built. The wrapped logger receives it as an
@@ -183,7 +179,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StreamingProcessor::processToFile()` emptied the input when it was also the output, and did not
   notice a full disk
 - `StreamingProcessor::getStatistics()` never counted errors
-- `RetryStrategy` reported the configured number of attempts instead of the real one
 - A field path did not reach a key that contains a dot, such as `user.password`. If there is also a key
   `password` inside `user`, both are masked
 - `FieldMaskConfig::regexMask()` broke patterns that contain `::`

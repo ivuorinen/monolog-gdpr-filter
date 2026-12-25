@@ -34,8 +34,8 @@ final class RegexMaskingStrategyTest extends TestCase
     public function constructorAcceptsPatternsArray(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
-            TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_EMAIL_FULL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $this->assertSame(60, $strategy->getPriority());
@@ -85,26 +85,26 @@ final class RegexMaskingStrategyTest extends TestCase
     public function maskAppliesSinglePattern(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
         ]);
 
         $result = $strategy->mask('SSN: 123-45-6789', 'field', $this->logRecord);
 
-        $this->assertSame('SSN: ' . MaskConstants::MASK_SSN_PATTERN, $result);
+        $this->assertSame('SSN: ' . TestConstants::MASK_SSN_PATTERN, $result);
     }
 
     #[Test]
     public function maskAppliesMultiplePatterns(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
-            TestConstants::PATTERN_EMAIL_FULL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_EMAIL_FULL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
         $result = $strategy->mask('SSN: 123-45-6789, Email: test@example.com', 'field', $this->logRecord);
 
-        $this->assertStringContainsString(MaskConstants::MASK_SSN_PATTERN, $result);
-        $this->assertStringContainsString(MaskConstants::MASK_EMAIL_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_SSN_PATTERN, $result);
+        $this->assertStringContainsString(TestConstants::MASK_EMAIL_PATTERN, $result);
         $this->assertStringNotContainsString(TestConstants::SSN_US, $result);
         $this->assertStringNotContainsString(TestConstants::EMAIL_TEST, $result);
     }
@@ -128,14 +128,14 @@ final class RegexMaskingStrategyTest extends TestCase
         $strategy = new RegexMaskingStrategy([
             '/"' . TestConstants::CONTEXT_EMAIL . '":"[^"]+"/' =>
                 '"' . TestConstants::CONTEXT_EMAIL
-                . '":"' . MaskConstants::MASK_EMAIL_PATTERN . '"',
+                . '":"' . TestConstants::MASK_EMAIL_PATTERN . '"',
         ]);
 
         $input = [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST];
         $result = $strategy->mask($input, 'field', $this->logRecord);
 
         $this->assertIsArray($result);
-        $this->assertSame(MaskConstants::MASK_EMAIL_PATTERN, $result[TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(TestConstants::MASK_EMAIL_PATTERN, $result[TestConstants::CONTEXT_EMAIL]);
     }
 
     #[Test]
@@ -161,7 +161,7 @@ final class RegexMaskingStrategyTest extends TestCase
     public function shouldApplyReturnsTrueWhenPatternMatches(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
         ]);
 
         $this->assertTrue($strategy->shouldApply(TestConstants::SSN_US, 'field', $this->logRecord));
@@ -171,7 +171,7 @@ final class RegexMaskingStrategyTest extends TestCase
     public function shouldApplyReturnsFalseWhenNoPatternMatches(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
         ]);
 
         $this->assertFalse($strategy->shouldApply('no ssn here', 'field', $this->logRecord));
@@ -304,7 +304,7 @@ final class RegexMaskingStrategyTest extends TestCase
     public function validateReturnsTrueForValidConfiguration(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
             TestConstants::PATTERN_SAFE => TestConstants::MASK_REDACTED_PLAIN,
         ]);
 
@@ -345,13 +345,16 @@ final class RegexMaskingStrategyTest extends TestCase
     public function maskHandlesMultipleMatchesInSameString(): void
     {
         $strategy = new RegexMaskingStrategy([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
         ]);
 
         $input = 'First: 123-45-6789, Second: 987-65-4321';
         $result = $strategy->mask($input, 'field', $this->logRecord);
 
-        $this->assertSame('First: ***-**-****, Second: ' . MaskConstants::MASK_SSN_PATTERN, $result);
+        $this->assertSame(
+            'First: ***-**-****, Second: ' . TestConstants::MASK_SSN_PATTERN,
+            $result
+        );
     }
 
     #[Test]
@@ -413,7 +416,7 @@ final class RegexMaskingStrategyTest extends TestCase
     public static function formerlyLeakedValueProvider(): array
     {
         $ssn = TestConstants::SSN_US;
-        $mask = MaskConstants::MASK_SSN_PATTERN;
+        $mask = TestConstants::MASK_SSN_PATTERN;
 
         return [
             'text with a malformed byte' => [$ssn . " \xC3", $mask . ' ?'],
@@ -438,7 +441,7 @@ final class RegexMaskingStrategyTest extends TestCase
     ): void {
         $manager = new StrategyManager([
             new RegexMaskingStrategy([
-                '/\d{3}-\d{2}-\d{4}/u' => MaskConstants::MASK_SSN_PATTERN,
+                '/\d{3}-\d{2}-\d{4}/u' => TestConstants::MASK_SSN_PATTERN,
                 '/Mäkinen/u' => '[NAME]',
             ]),
         ]);

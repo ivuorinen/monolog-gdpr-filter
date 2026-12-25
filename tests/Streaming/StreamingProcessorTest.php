@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Streaming;
 
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\Exceptions\StreamingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -454,18 +452,13 @@ final class StreamingProcessorTest extends TestCase
     public function testStatisticsCountOnlyRealChangesAndErrors(): void
     {
         $orchestrator = new MaskingOrchestrator(
-            [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC],
-            arrayAccessorFactory: ArrayAccessorFactory::withCallable(
-                static fn(array $data): DotArrayAccessor => isset($data['broken'])
-                    ? throw new TestException('broken')
-                    : new DotArrayAccessor($data)
-            )
+            [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]
         );
 
         $statistics = new StreamingProcessor($orchestrator)->getStatistics([
             ['level' => 'INFO', TestConstants::FIELD_MESSAGE => 'clean', 'context' => []],
             [TestConstants::FIELD_MESSAGE => 'a test', 'context' => []],
-            [TestConstants::FIELD_MESSAGE => 'x', 'context' => ['broken' => true]],
+            [TestConstants::FIELD_MESSAGE => 'x', 'context' => 'broken'],
         ]);
 
         $this->assertSame(

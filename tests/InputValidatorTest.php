@@ -101,7 +101,7 @@ final class InputValidatorTest extends TestCase
         // Void validator: passing means not throwing. Declared explicitly rather than
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
         InputValidator::validatePatterns([
-            TestConstants::PATTERN_SSN_FORMAT => MaskConstants::MASK_SSN_PATTERN,
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
             TestConstants::PATTERN_SAFE => TestConstants::MASK_REDACTED_PLAIN,
         ]);
     }
@@ -165,11 +165,11 @@ final class InputValidatorTest extends TestCase
         // faked with a vacuous assertion; rejection is covered by the matching negative tests.
         $ssnConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_SSN_FORMAT,
-            MaskConstants::MASK_SSN_PATTERN
+            TestConstants::MASK_SSN_PATTERN
         );
 
         InputValidator::validateFieldPaths([
-            TestConstants::FIELD_USER_EMAIL => MaskConstants::MASK_EMAIL_PATTERN,
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_EMAIL_PATTERN,
             TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
             TestConstants::FIELD_USER_SSN => $ssnConfig,
         ]);

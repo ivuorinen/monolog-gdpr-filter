@@ -216,7 +216,8 @@ class GdprProcessorTest extends TestCase
     {
         $patterns = DefaultPatterns::get();
         $fieldPaths = [
-            TestConstants::FIELD_USER_EMAIL => Mask::MASK_BRACKETS, // string, not FieldMaskConfig
+            // string, not FieldMaskConfig
+            TestConstants::FIELD_USER_EMAIL => TestConstants::MASK_MASKED_BRACKETS,
         ];
         $processor = $this->createProcessor($patterns, $fieldPaths);
         $record = new LogRecord(
@@ -228,7 +229,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(Mask::MASK_BRACKETS, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            TestConstants::MASK_MASKED_BRACKETS,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testNonStringValueInContext(): void
@@ -335,7 +339,6 @@ class GdprProcessorTest extends TestCase
             $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
         };
 
-        /** @psalm-suppress DeprecatedMethod */
         $rateLimitedLogger = GdprProcessor::createRateLimitedAuditLogger($auditLogger, 'testing');
 
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $rateLimitedLogger);
@@ -345,7 +348,6 @@ class GdprProcessorTest extends TestCase
     {
         $logStorage = [];
 
-        /** @psalm-suppress DeprecatedMethod */
         $logger = GdprProcessor::createArrayAuditLogger($logStorage, false);
 
         // Logger is a Closure which is callable
@@ -356,7 +358,6 @@ class GdprProcessorTest extends TestCase
     {
         $logStorage = [];
 
-        /** @psalm-suppress DeprecatedMethod */
         $logger = GdprProcessor::createArrayAuditLogger($logStorage, true);
 
         $this->assertInstanceOf(RateLimitedAuditLogger::class, $logger);

@@ -86,36 +86,27 @@ final class StreamingProcessor
         }
 
         try {
-            $buffer = [];
-            $count = 0;
-
-            while (($line = fgets($handle)) !== false) {
-                $line = trim($line);
-                if ($line === '') {
-                    continue;
-                }
-
-                $record = $lineParser($line);
-                $buffer[] = $record;
-                $count++;
-
-                if ($count >= $this->chunkSize) {
-                    foreach ($this->processChunk($buffer) as $item) {
-                        yield $item;
-                    }
-                    $buffer = [];
-                    $count = 0;
-                }
-            }
-
-            // Process remaining records
-            if ($buffer !== []) {
-                foreach ($this->processChunk($buffer) as $item) {
-                    yield $item;
-                }
-            }
+            yield from $this->processStream($this->parseLines($handle, $lineParser));
         } finally {
             fclose($handle);
+        }
+    }
+
+    /**
+     * Parse the lines of a file one at a time, so that the file never has to fit into memory.
+     *
+     * @param resource $handle
+     * @param callable(string):array{message: string, context: array<string,mixed>} $lineParser
+     *
+     * @return \Generator<int, array{message: string, context: array<string, mixed>}, mixed, void>
+     */
+    private function parseLines($handle, callable $lineParser): \Generator
+    {
+        while (($line = fgets($handle)) !== false) {
+            $line = trim($line);
+            if ($line !== '') {
+                yield $lineParser($line);
+            }
         }
     }
 

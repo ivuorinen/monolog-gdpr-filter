@@ -82,30 +82,6 @@ class CommandExecutionException extends GdprProcessorException
     }
 
     /**
-     * Create an exception for pattern testing failure.
-     *
-     * @param string $pattern The pattern that failed testing
-     * @param string $testString The test string used
-     * @param string $reason The reason for test failure
-     * @param Throwable|null $previous Previous exception for chaining
-     */
-    public static function forPatternTest(
-        string $pattern,
-        string $testString,
-        string $reason,
-        ?Throwable $previous = null
-    ): static {
-        $message = sprintf("Pattern test failed for '%s': %s", $pattern, $reason);
-
-        return self::withContext($message, [
-            'pattern' => $pattern,
-            'test_string' => $testString,
-            'reason' => $reason,
-            'category' => 'pattern_test',
-        ], 0, $previous);
-    }
-
-    /**
      * Create an exception for JSON processing failure in commands.
      *
      * @param string $commandName The command that failed

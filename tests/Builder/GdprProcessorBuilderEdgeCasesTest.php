@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Builder;
 
 use DateTimeImmutable;
-use Ivuorinen\MonologGdprFilter\ArrayAccessor\ArrayAccessorFactory;
 use Ivuorinen\MonologGdprFilter\Builder\GdprProcessorBuilder;
 use Ivuorinen\MonologGdprFilter\Builder\PluginAwareProcessor;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
@@ -297,25 +296,6 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
         $processed = $processor($record);
 
         $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $processed->context['secret']['key']);
-    }
-
-    #[Test]
-    public function withArrayAccessorFactoryConfiguresProcessor(): void
-    {
-        $factory = ArrayAccessorFactory::default();
-
-        $processor = GdprProcessorBuilder::create()
-            ->withArrayAccessorFactory($factory)
-            ->addFieldPath(TestConstants::FIELD_USER_EMAIL, MaskConstants::MASK_EMAIL)
-            ->build();
-
-        $record = $this->createLogRecord('Test', [
-            'user' => [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST],
-        ]);
-
-        $processed = $processor($record);
-
-        $this->assertSame(MaskConstants::MASK_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
     }
 
     #[Test]
