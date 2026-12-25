@@ -24,7 +24,6 @@ custom callbacks, and advanced features like streaming, rate limiting, and gener
 - **Rate-limited audit logging** to prevent log flooding
 - **Plugin system** for extensible pre/post-processing hooks
 - **Generalization** of ages, dates, numbers and locations in data sets
-- **Retry and recovery** with configurable failure modes
 - **Conditional masking** based on log level, channel, or context
 
 ### Framework Integration
