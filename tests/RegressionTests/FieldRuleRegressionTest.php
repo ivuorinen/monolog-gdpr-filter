@@ -11,6 +11,7 @@ use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\HandledFields;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\ObjectMasker;
@@ -29,6 +30,7 @@ use Tests\TestException;
 #[CoversClass(MaskingOrchestrator::class)]
 #[CoversClass(ContextProcessor::class)]
 #[CoversClass(DotArrayAccessor::class)]
+#[CoversClass(HandledFields::class)]
 #[CoversClass(ObjectMasker::class)]
 final class FieldRuleRegressionTest extends TestCase
 {
@@ -267,6 +269,117 @@ final class FieldRuleRegressionTest extends TestCase
 
         $this->assertSame($expected, $this->logged($context, $rules, [], ['array' => '[]']));
         $this->assertSame($expected, $this->logged($context, [], $callbacks, ['array' => '[]']));
+    }
+
+    /**
+     * The mask for arrays replaced these arrays before rules reached into objects and to keys with a
+     * dot. The other values in them must not appear because a rule finds something.
+     *
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function arrayAroundAFieldProvider(): array
+    {
+        $user = (object) ['code' => self::SECRET, 'id' => 7];
+        $json = new class implements JsonSerializable {
+            /**
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public function jsonSerialize(): array
+            {
+                return [
+                    'id' => 7,
+                    'login' => ['code' => 'hunter2', 'pin' => 1234],
+                ];
+            }
+        };
+
+        return [
+            'object in a list' => [['a' => [$user]], 'a.0.code', '{"a":["[]"]}'],
+            'object deep in a list' => [
+                ['a' => [['b' => $user, 'pin' => 1234]]],
+                'a.0.b.code',
+                '{"a":["[]"]}',
+            ],
+            'array in an object' => [['a' => $json], 'a.login.code', '{"a":{"id":7,"login":["[]"]}}'],
+            'object in an object' => [
+                ['a' => (object) ['b' => $user, 'id' => 7]],
+                'a.b.code',
+                '{"a":{"b":["[]"],"id":7}}',
+            ],
+            'key with a dot' => [['a' => ['b.code' => 'x', 'id' => 7]], 'a.b.code', '{"a":["[]"]}'],
+            'parent with a dot' => [
+                ['a.b' => ['code' => 'x', 'id' => 7]],
+                'a.b.code',
+                '{"a.b":["[]"]}',
+            ],
+            'key with a dot in an object' => [
+                ['a' => (object) ['b.code' => 'x', 'id' => 7]],
+                'a.b.code',
+                '{"a":{"b.code":"[P]","id":7}}',
+            ],
+            'both keys' => [
+                ['a' => ['b.code' => 'x', 'b' => ['code' => 'y', 'id' => 7]]],
+                'a.b.code',
+                '{"a":{"b.code":"[P]","b":{"code":"[P]","id":7}}}',
+            ],
+            // Rules have always led here, so the rule still decides about the array
+            'object as the field' => [['a' => [$user, 5]], 'a.0', '{"a":["[P]",5]}'],
+            'object at the top' => [['a' => $user], 'a.code', '{"a":{"code":"[P]","id":7}}'],
+            'array only' => [['a' => [(array) $user]], 'a.0.code', '{"a":[{"code":"[P]","id":7}]}'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    #[DataProvider('arrayAroundAFieldProvider')]
+    public function testARuleDoesNotUncoverAnArrayThatItsMaskHides(
+        array $context,
+        string $path,
+        string $expected
+    ): void {
+        $rules = [$path => FieldMaskConfig::replace('[P]')];
+        $callbacks = [$path => static fn(): string => '[P]'];
+
+        $this->assertSame($expected, $this->logged($context, $rules, [], ['array' => '[]']));
+        $this->assertSame($expected, $this->logged($context, [], $callbacks, ['array' => '[]']));
+    }
+
+    /**
+     * Two rules can lead into the same list. One of them passes no object, so the list stays, and
+     * the result of the other one stays too.
+     */
+    public function testAListWithAnArrayAndAnObjectKeepsBothResults(): void
+    {
+        $user = ['code' => self::SECRET, 'tags' => [5]];
+        $rules = array_fill_keys(['a.0.code', 'a.1.code'], FieldMaskConfig::replace('[P]'));
+
+        foreach (['[]' => '["[]"]', 'recursive' => '[0]'] as $mask => $tags) {
+            $item = '{"code":"[P]","tags":' . $tags . '}';
+            $context = ['a' => [$user, new ArrayObject($user)]];
+            $types = ['array' => $mask, 'integer' => '0', 'string' => '[S]'];
+            $expected = '{"a":[' . $item . ',' . $item . ']}';
+
+            $this->assertSame($expected, $this->logged($context, $rules, [], $types));
+            $this->assertSame($expected, $this->logged($context, array_reverse($rules), [], $types));
+        }
+    }
+
+    /**
+     * The "recursive" mask does not replace an array, so the result of a rule inside must stay.
+     */
+    public function testTheRecursiveMaskKeepsTheResultOfARuleForAnObject(): void
+    {
+        $this->assertSame(
+            '{"a":[{"code":"[P]","id":0}]}',
+            $this->logged(
+                ['a' => [(object) ['code' => self::SECRET, 'id' => 7]]],
+                ['a.0.code' => FieldMaskConfig::replace('[P]')],
+                [],
+                ['array' => 'recursive', 'integer' => '0', 'string' => '[S]']
+            )
+        );
     }
 
     /**

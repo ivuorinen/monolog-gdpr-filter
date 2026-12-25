@@ -188,8 +188,7 @@ class GdprProcessor implements ProcessorInterface
             context: $result['context'] + $masked,
             extra: $this->orchestrator->getRecursiveProcessor()->processContext(
                 $record->extra,
-                [],
-                'extra'
+                root: 'extra'
             )
         );
     }

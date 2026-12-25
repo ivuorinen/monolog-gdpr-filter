@@ -138,7 +138,7 @@ final class MaskingOrchestrator
 
         return $this->recursiveProcessor->processContext(
             $accessor->all(),
-            array_merge(...array_values($processedFields))
+            new HandledFields($context, array_merge(...array_values($processedFields)))
         );
     }
 

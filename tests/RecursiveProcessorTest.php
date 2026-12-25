@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
+use Ivuorinen\MonologGdprFilter\HandledFields;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -220,7 +221,10 @@ final class RecursiveProcessorTest extends TestCase
         $context = $fields + ['user' => $fields];
 
         $start = microtime(true);
-        $masked = $processor->processContext($context + ['other' => 7], $places);
+        $masked = $processor->processContext(
+            $context + ['other' => 7],
+            new HandledFields($context, $places)
+        );
         $this->assertLessThan(0.5, microtime(true) - $start);
         $this->assertSame($context + ['other' => 0], $masked);
     }
