@@ -10,6 +10,7 @@ use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(MaskingOrchestrator::class)]
@@ -270,17 +271,19 @@ final class MaskingOrchestratorTest extends TestCase
      */
     private function patternsFromJson(string $json): array
     {
-        return (array) json_decode($json, true);
+        return (array) json_decode($json);
     }
 
     /**
      * PHP turns the key "123" into an integer, for example in patterns read from a JSON file.
      */
-    public function testAPatternWithAnIntegerKeyIsAuditedAndTheValueRedacted(): void
+    #[TestWith(['{"123":"x"}'])]
+    #[TestWith(['{"/id/":{}}'])]
+    public function testAPatternOfTheWrongTypeIsAuditedAndTheValueRedacted(string $patterns): void
     {
         $audit = [];
         $orchestrator = new MaskingOrchestrator(
-            $this->patternsFromJson('{"123":"x"}'),
+            $this->patternsFromJson($patterns),
             auditLogger: static function (string $path) use (&$audit): void {
                 $audit[] = $path;
             }

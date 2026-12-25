@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\RegressionTests;
 
 use ArrayObject;
+use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
@@ -12,6 +13,7 @@ use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
+use Ivuorinen\MonologGdprFilter\ObjectMasker;
 use JsonSerializable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +29,7 @@ use Tests\TestException;
 #[CoversClass(MaskingOrchestrator::class)]
 #[CoversClass(ContextProcessor::class)]
 #[CoversClass(DotArrayAccessor::class)]
+#[CoversClass(ObjectMasker::class)]
 final class FieldRuleRegressionTest extends TestCase
 {
     private const string SECRET = 'hunter2';
@@ -151,6 +154,38 @@ final class FieldRuleRegressionTest extends TestCase
                 ['user.contact' => FieldMaskConfig::replace(TestConstants::EMAIL_TEST)]
             )
         );
+    }
+
+    /**
+     * @return array<string, array{object}>
+     */
+    public static function objectWithoutItemsProvider(): array
+    {
+        return [
+            'date' => [new DateTimeImmutable()],
+            'exception' => [new TestException('nothing to hide')],
+            'text' => [new class implements JsonSerializable {
+                #[\Override]
+                public function jsonSerialize(): string
+                {
+                    return 'nothing to hide';
+                }
+            }],
+        ];
+    }
+
+    /**
+     * Formatters treat a date or an exception specially, and need the object for that.
+     */
+    #[DataProvider('objectWithoutItemsProvider')]
+    public function testRulesDoNotTakeOtherObjectsApart(object $value): void
+    {
+        $orchestrator = new MaskingOrchestrator([], array_fill_keys(
+            ['value.date', 'value.timezone', 'value.message', 'value.0'],
+            Mask::MASK_GENERIC
+        ));
+
+        $this->assertSame(['value' => $value], $orchestrator->processContext(['value' => $value]));
     }
 
     public function testAnObjectThatCannotBeReadIsRedacted(): void

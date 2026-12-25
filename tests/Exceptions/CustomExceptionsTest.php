@@ -49,6 +49,19 @@ class CustomExceptionsTest extends TestCase
         $this->assertSame(TestConstants::MESSAGE_BASE, $exception->getMessage());
     }
 
+    public function testGdprProcessorExceptionNamesContextThatHasNoJsonForm(): void
+    {
+        $exception = GdprProcessorException::withContext(
+            TestConstants::MESSAGE_BASE,
+            ['value' => "\xC3\x28", 'line' => 3]
+        );
+
+        $this->assertSame(
+            TestConstants::MESSAGE_BASE . ' [Context: value: [unserializable], line: 3]',
+            $exception->getMessage()
+        );
+    }
+
     public function testInvalidRegexPatternExceptionForPattern(): void
     {
         $exception = InvalidRegexPatternException::forPattern(

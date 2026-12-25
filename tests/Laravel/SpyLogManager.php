@@ -6,6 +6,7 @@ namespace Tests\Laravel;
 
 use Monolog\Logger;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Stringable;
 use Tests\TestConstants;
 
@@ -30,13 +31,14 @@ final class SpyLogManager extends AbstractLogger
     public ?\Throwable $failure = null;
 
     /**
-     * @param array<string, Logger|\Throwable> $channels A Throwable stands for a broken driver
+     * @param array<string, LoggerInterface|\Throwable> $channels A Throwable stands for a broken
+     *                                                            driver
      */
     public function __construct(
         private readonly array $channels = []
     ) {}
 
-    public function channel(string $name): LogChannelWrapper
+    public function channel(string $name): LogChannelWrapper|LoggerInterface
     {
         $channel = $this->channels[$name] ?? null;
         if ($channel instanceof \Throwable) {
@@ -45,6 +47,10 @@ final class SpyLogManager extends AbstractLogger
 
         if ($channel === null) {
             $this->emergency('Unable to create configured logger. Using emergency logger.');
+        }
+
+        if ($channel instanceof LoggerInterface && !$channel instanceof Logger) {
+            return $channel;
         }
 
         return new LogChannelWrapper($channel ?? new Logger('laravel'));

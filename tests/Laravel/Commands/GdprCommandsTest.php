@@ -11,6 +11,7 @@ use Ivuorinen\MonologGdprFilter\Laravel\Commands\GdprDebugCommand;
 use Ivuorinen\MonologGdprFilter\Laravel\Commands\GdprTestPatternCommand;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Laravel\ArrayConfig;
@@ -22,19 +23,26 @@ use Tests\TestConstants;
  */
 #[CoversClass(GdprDebugCommand::class)]
 #[CoversClass(GdprTestPatternCommand::class)]
+#[CoversClass(CommandExecutionException::class)]
 final class GdprCommandsTest extends TestCase
 {
     /**
      * @param array<string, mixed> $gdpr
      */
-    private function tester(Command $command, array $gdpr = []): CommandTester
-    {
+    private function tester(
+        Command $command,
+        array $gdpr = [],
+        bool $isRegistered = true
+    ): CommandTester {
         $container = new ConsoleContainer();
         $container->instance('config', new ArrayConfig(['gdpr' => $gdpr]));
-        $container->instance(
-            'gdpr.processor',
-            new GdprProcessor(GdprProcessor::getDefaultPatterns())
-        );
+        if ($isRegistered) {
+            $container->instance(
+                'gdpr.processor',
+                new GdprProcessor(GdprProcessor::getDefaultPatterns())
+            );
+        }
+
         $command->setLaravel($container);
 
         return new CommandTester($command);
@@ -111,6 +119,26 @@ final class GdprCommandsTest extends TestCase
         $this->assertStringContainsString('Channels: single, daily', $tester->getDisplay());
     }
 
+    public function testShowConfigReportsTheDefaults(): void
+    {
+        $tester = $this->tester(new GdprDebugCommand());
+        $tester->execute(['--show-config' => true]);
+
+        $this->assertStringContainsString('Auto Register: Yes', $tester->getDisplay());
+        $this->assertStringContainsString('Max Depth: 100', $tester->getDisplay());
+        $this->assertStringContainsString('Audit Logging: Disabled', $tester->getDisplay());
+        $this->assertStringContainsString('Channels: None', $tester->getDisplay());
+    }
+
+    public function testTheSummaryReportsAMissingProcessor(): void
+    {
+        $tester = $this->tester(new GdprDebugCommand(), isRegistered: false);
+
+        $this->expectException(CommandExecutionException::class);
+        $this->expectExceptionMessageIsOrContains('GDPR processor is not properly configured');
+        $tester->execute([]);
+    }
+
     public function testSampleDataIsShownMasked(): void
     {
         $tester = $this->tester(new GdprDebugCommand());
@@ -147,6 +175,20 @@ final class GdprCommandsTest extends TestCase
         $tester->execute(['--test-data' => '{not json']);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[TestWith([['context' => 5]])]
+    #[TestWith([[TestConstants::FIELD_MESSAGE => ['a list']]])]
+    public function testSampleDataThatIsNoLogRecordIsRejected(array $data): void
+    {
+        $tester = $this->tester(new GdprDebugCommand());
+
+        $this->expectException(CommandExecutionException::class);
+        $this->expectExceptionMessageIsOrContains("operation 'data processing'");
+        $tester->execute(['--test-data' => json_encode($data, JSON_THROW_ON_ERROR)]);
+    }
+
     public function testAMatchShowsTheResultAndTheMatchedText(): void
     {
         $tester = $this->testPattern(TestConstants::PATTERN_SECRET, 'a secret here', true);
@@ -162,9 +204,6 @@ final class GdprCommandsTest extends TestCase
     }
 
     /**
-     * The processor decodes and re-encodes JSON, which changes the text without any match.
-     */
-    /**
      * The processor decodes JSON first, so it finds values that the raw text does not show.
      */
     public function testAMatchInsideEscapedJsonIsReported(): void
@@ -178,6 +217,9 @@ final class GdprCommandsTest extends TestCase
         );
     }
 
+    /**
+     * The processor decodes and re-encodes JSON, which changes the text without any match.
+     */
     public function testReformattedJsonIsNotReportedAsAMatch(): void
     {
         $tester = $this->testPattern('/zzz/', '{ "a" : 1.0 }');
@@ -203,5 +245,46 @@ final class GdprCommandsTest extends TestCase
 
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('Pattern cannot be empty', $tester->getDisplay());
+    }
+
+    public function testAnEmptyTestStringIsRejected(): void
+    {
+        $tester = $this->testPattern(TestConstants::PATTERN_SECRET, '');
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Test string cannot be empty', $tester->getDisplay());
+    }
+
+    /**
+     * The processor repairs malformed text, but the command cannot show what matched in it.
+     */
+    public function testTextThatThePatternCannotReadIsReported(): void
+    {
+        $tester = $this->testPattern('/a/u', "a \xC3\x28");
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('pattern matching', $tester->getDisplay());
+        $this->assertStringContainsString('Malformed UTF-8', $tester->getDisplay());
+    }
+
+    /**
+     * Artisan::call() passes the values on as they are.
+     */
+    public function testArgumentsFromCodeMayBeLists(): void
+    {
+        $tester = $this->tester(new GdprTestPatternCommand());
+        $tester->execute([
+            'pattern' => [TestConstants::PATTERN_SECRET],
+            'replacement' => [MaskConstants::MASK_MASKED],
+            'test-string' => ['a secret'],
+            '--validate' => '1',
+        ]);
+
+        $this->assertSame(0, $tester->getStatusCode());
+        $this->assertStringContainsString('Pattern is valid and secure', $tester->getDisplay());
+        $this->assertStringContainsString(
+            'Result: a ' . MaskConstants::MASK_MASKED,
+            $tester->getDisplay()
+        );
     }
 }

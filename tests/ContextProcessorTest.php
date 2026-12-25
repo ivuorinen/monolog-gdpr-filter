@@ -485,4 +485,18 @@ final class ContextProcessorTest extends TestCase
         $this->assertLessThan(0.5, microtime(true) - $start);
         $this->assertSame('[X]', $accessor->get('field199'));
     }
+
+    /**
+     * A list with malformed text has no JSON form. The rule then masks an empty text.
+     */
+    public function testAListThatCannotBeEncodedIsNotReturned(): void
+    {
+        $processor = new ContextProcessor([], [], null, static fn(string $val): string => $val);
+        $rule = FieldMaskConfig::regexMask(TestConstants::PATTERN_DIGITS, MaskConstants::MASK_CC);
+
+        $this->assertSame(
+            [TestConstants::DATA_MASKED => '', 'remove' => false],
+            $processor->maskValue('cards', ["1234 \xC3\x28"], $rule)
+        );
+    }
 }

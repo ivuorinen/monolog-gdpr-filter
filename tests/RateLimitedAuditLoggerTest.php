@@ -237,6 +237,24 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertCount(2, $this->logStorage); // 1 successful + 1 rate limit warning
     }
 
+    public function testOtherErrorsShareOneBudget(): void
+    {
+        $logger = new RateLimitedAuditLogger($this->createTestAuditLogger(), 1, 60);
+
+        $logger('callback_error', 'original', TestConstants::DATA_MASKED);
+        $logger(TestConstants::FIELD_USER_NAME, 'original', TestConstants::DATA_MASKED); // Another type
+        $logger('custom_error', 'original', TestConstants::DATA_MASKED); // Blocked
+
+        $this->assertSame(
+            ['callback_error', TestConstants::FIELD_USER_NAME, 'rate_limit_exceeded'],
+            array_column($this->logStorage, 'path')
+        );
+        $this->assertStringContainsString(
+            'audit:error_operations. Stats: {"current_requests":1,',
+            implode("\n", array_column($this->logStorage, TestConstants::DATA_MASKED))
+        );
+    }
+
     /**
      * A misspelled logger name used to drop the whole audit trail without a sign.
      */

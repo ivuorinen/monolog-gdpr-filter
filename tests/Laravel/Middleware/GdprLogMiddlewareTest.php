@@ -19,6 +19,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\HeaderBag;
 use Tests\Laravel\ArrayConfig;
 use Tests\Laravel\SpyLogManager;
 use Tests\TestConstants;
@@ -512,5 +513,37 @@ final class GdprLogMiddlewareTest extends TestCase
 
         $this->assertSame($response, $returned);
         $this->assertSame($isLogged, array_key_exists('body', $log->records[1]['context']));
+    }
+
+    /**
+     * Without a known content type the body is masked as text.
+     */
+    public function testABodyFromAnotherKindOfResponseIsMasked(): void
+    {
+        $log = new SpyLogManager();
+        Log::swap($log);
+        Config::swap(new ArrayConfig(['gdpr' => ['log_error_responses' => true]]));
+        $response = new class (new HeaderBag()) {
+            public function __construct(
+                public readonly HeaderBag $headers
+            ) {}
+
+            public function getStatusCode(): int
+            {
+                return 500;
+            }
+
+            public function getContent(): string
+            {
+                return 'a secret';
+            }
+        };
+
+        (new GdprLogMiddleware($this->processor))->handle(
+            Request::create('http://app.test/'),
+            static fn(): object => $response
+        );
+
+        $this->assertSame('a ' . Mask::MASK_MASKED, $log->records[1]['context']['body']);
     }
 }

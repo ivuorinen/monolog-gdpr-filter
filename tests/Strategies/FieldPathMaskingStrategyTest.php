@@ -10,6 +10,7 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\Strategies\FieldPathMaskingStrategy;
+use ErrorException;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -377,5 +378,46 @@ final class FieldPathMaskingStrategyTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Regex replacement failed');
 
         $strategy->mask("1234 \xC3\x28", 'card', $this->createLogRecord());
+    }
+
+    /**
+     * The strategy does not know the patterns of the processor, so the rule would do nothing.
+     */
+    #[Test]
+    public function aRuleForTheProcessorPatternsIsNotValid(): void
+    {
+        $strategy = new FieldPathMaskingStrategy([
+            'card' => FieldMaskConfig::useProcessorPatterns(),
+        ]);
+
+        $this->assertFalse($strategy->validate());
+    }
+
+    /**
+     * Laravel turns every PHP warning into an exception. Callers only expect the ones of this
+     * library.
+     */
+    #[Test]
+    public function aWarningThatBecomesAnExceptionIsReportedAsAFailedMask(): void
+    {
+        $strategy = new FieldPathMaskingStrategy([
+            'card' => new FieldMaskConfig(FieldMaskConfig::MASK_REGEX, '/[/::x'),
+        ]);
+        $reporting = error_reporting(E_ALL);
+        set_error_handler(
+            static fn(int $level, string $message): bool => (error_reporting() & $level) !== 0
+                ? throw new ErrorException($message, 0, $level)
+                : false
+        );
+
+        try {
+            $this->expectException(MaskingOperationFailedException::class);
+            $this->expectExceptionMessageIsOrContains('Regex processing failed: preg_replace()');
+
+            $strategy->mask('1234', 'card', $this->logRecord);
+        } finally {
+            restore_error_handler();
+            error_reporting($reporting);
+        }
     }
 }

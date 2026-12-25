@@ -429,4 +429,22 @@ class SecuritySanitizerTest extends TestCase
     {
         $this->assertSame($expected, SecuritySanitizer::sanitizeErrorMessage($message));
     }
+
+    /**
+     * The first pattern works, but nobody knows what the second one would have removed.
+     */
+    #[Test]
+    public function textIsDroppedWhenAPatternFails(): void
+    {
+        $result = SecuritySanitizer::scrubOrRedact(
+            ['/token/' => '[T]', '/secret/u' => '[S]'],
+            "token secret \xC3\x28"
+        );
+
+        $this->assertSame(
+            MaskConstants::MASK_REDACTED . ' (sanitization failed: '
+                . 'Malformed UTF-8 characters, possibly incorrectly encoded)',
+            $result
+        );
+    }
 }

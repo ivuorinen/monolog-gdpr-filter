@@ -411,4 +411,68 @@ PRINT_R;
         $this->assertStringNotContainsString('ijälä', $masked);
         $this->assertStringContainsString(MaskConstants::MASK_GENERIC, $masked);
     }
+
+    /**
+     * A pattern that includes the key is written for JSON without spaces.
+     */
+    public function testAPatternWithAKeyFindsItsMatchInJsonWithSpaces(): void
+    {
+        $processor = new SerializedDataProcessor(
+            static fn(string $value): string => str_replace('"pin":1234', '"pin":0', $value)
+        );
+
+        $this->assertSame('login {"pin":0}', $processor->process('login { "pin" : 1234 }'));
+    }
+
+    /**
+     * The masker only accepts a whole value, and a dump that was cut off has no end marker.
+     */
+    public function testAValueInAnUnfinishedDumpEndsWithItsLine(): void
+    {
+        $processor = new SerializedDataProcessor(
+            static fn(string $value): string => $value === 'Jane' ? '[NAME]' : $value
+        );
+
+        $this->assertSame(
+            "Array\n(\n    [name] => [NAME]\nnext line",
+            $processor->process("Array\n(\n    [name] => Jane\nnext line")
+        );
+    }
+
+    public function testTextAfterASerializedStringWithoutAnEndIsKept(): void
+    {
+        $masked = serialize(MaskConstants::MASK_EMAIL);
+
+        $this->assertSame(
+            'a:2:{i:0;' . $masked . 'i:1;s:99:"cut off',
+            $this->createProcessor()->process(
+                'a:2:{i:0;' . serialize(TestConstants::EMAIL_TEST) . 'i:1;s:99:"cut off'
+            )
+        );
+    }
+
+    /**
+     * The number of groups in the key matters: PCRE has to reach its limit with and without JIT.
+     */
+    public function testADumpThatPcreCannotReadIsRedactedAndAudited(): void
+    {
+        $audit = [];
+        $processor = $this->createProcessor(
+            static function (string $path, mixed $original, mixed $masked) use (&$audit): void {
+                $audit[] = [$path, $masked];
+            }
+        );
+        $dump = "Array\n(\n    [" . str_repeat('[a]', 150) . "] => Jane\n)\n";
+        $limit = (string) ini_set('pcre.backtrack_limit', '30');
+
+        try {
+            $result = $processor->process($dump);
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+
+        $this->assertSame(MaskConstants::MASK_REDACTED, $result);
+        $this->assertSame([['print_r_error', MaskConstants::MASK_REDACTED]], $audit);
+        $this->assertSame($dump, $processor->process($dump));
+    }
 }

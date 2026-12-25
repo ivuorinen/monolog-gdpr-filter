@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\RegressionTests;
 
+use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\JsonMasker;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
@@ -26,6 +28,8 @@ use Tests\TestHelpers;
 #[CoversClass(GdprProcessor::class)]
 #[CoversClass(MaskingOrchestrator::class)]
 #[CoversClass(RecursiveProcessor::class)]
+#[CoversClass(ContextProcessor::class)]
+#[CoversClass(JsonMasker::class)]
 final class MaskingPipelineRegressionTest extends TestCase
 {
     use TestHelpers;

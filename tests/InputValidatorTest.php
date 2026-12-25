@@ -9,6 +9,7 @@ use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\InputValidator;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
+use Ivuorinen\MonologGdprFilter\PatternValidator;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 
 #[CoversClass(InputValidator::class)]
+#[CoversClass(PatternValidator::class)]
 final class InputValidatorTest extends TestCase
 {
     #[Test]

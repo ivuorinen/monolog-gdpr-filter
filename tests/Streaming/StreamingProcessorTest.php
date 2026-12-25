@@ -10,11 +10,13 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 use Tests\TestException;
 
 #[CoversClass(StreamingProcessor::class)]
+#[CoversClass(StreamingOperationFailedException::class)]
 final class StreamingProcessorTest extends TestCase
 {
     private function createOrchestrator(): MaskingOrchestrator
@@ -407,6 +409,26 @@ final class StreamingProcessorTest extends TestCase
             '/dev/full',
             static fn(array $record): string => $record[TestConstants::FIELD_MESSAGE]
         );
+    }
+
+    #[TestWith(['gdpr://locked', 'Cannot open output file'])]
+    #[TestWith(['gdpr://full', 'Cannot write output file'])]
+    public function testAFileThatCannotBeReplacedIsReported(string $file, string $message): void
+    {
+        stream_wrapper_register('gdpr', UnwritableFile::class);
+
+        try {
+            $this->expectException(StreamingOperationFailedException::class);
+            $this->expectExceptionMessageIsOrContains($message);
+
+            new StreamingProcessor($this->createOrchestrator())->processToFile(
+                [[TestConstants::FIELD_MESSAGE => 'x', 'context' => []]],
+                $file,
+                static fn(array $record): string => $record[TestConstants::FIELD_MESSAGE]
+            );
+        } finally {
+            stream_wrapper_unregister('gdpr');
+        }
     }
 
     public function testOtherFieldsAreKeptAndMasked(): void
