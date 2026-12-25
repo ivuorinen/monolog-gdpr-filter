@@ -26,12 +26,12 @@ class GdprProcessor implements ProcessorInterface
     private readonly MaskingOrchestrator $orchestrator;
 
     /**
-     * The fixed items of a context that is being logged after this processor has masked it. See
-     * logMasked().
+     * The fixed items of a context that is being logged after this processor has masked it, each
+     * with the ID of the reference that marks it. See logMasked().
      *
-     * @var array<array-key, mixed>
+     * @var array<array-key, array{mixed, string|null}>
      */
-    private array $maskedContext = [];
+    private array $maskedItems = [];
 
     /**
      * @param array<string,string> $patterns Regex pattern => replacement
@@ -201,22 +201,30 @@ class GdprProcessor implements ProcessorInterface
      * channel, or that are added there, are masked as usual. So are values with an object or a
      * reference, because their content can change without a trace. GdprLogMiddleware logs this way.
      *
+     * The items that $log receives are references. This marks them, because a pseudonym can equal
+     * the real value in another entry that is written in the meantime. A copy of the context keeps
+     * the marks. When they are lost, the values are only masked again.
+     *
      * @param array<array-key, mixed> $context
      * @param callable(array<array-key, mixed>): void $log Writes the entry with the given context
      */
     public function logMasked(array $context, callable $log): void
     {
-        $previous = $this->maskedContext;
-        $this->maskedContext = array_filter(
-            $context,
-            fn(int|string $key): bool => self::isFixed($context, $key, $this->maxDepth),
-            ARRAY_FILTER_USE_KEY
-        );
+        $previous = $this->maskedItems;
+        $marked = [];
+
+        foreach ($context as $key => $value) {
+            if (self::isFixed($context, $key, $this->maxDepth)) {
+                $marked[$key] = $value;
+                $context[$key] = &$marked[$key];
+                $this->maskedItems[$key] = [$value, self::referenceId($context, $key)];
+            }
+        }
 
         try {
             $log($context);
         } finally {
-            $this->maskedContext = $previous;
+            $this->maskedItems = $previous;
         }
     }
 
@@ -228,12 +236,19 @@ class GdprProcessor implements ProcessorInterface
      */
     private function alreadyMasked(array $context): array
     {
-        return array_filter(
-            $this->maskedContext,
-            static fn(mixed $value, int|string $key): bool =>
-                array_key_exists($key, $context) && $context[$key] === $value,
-            ARRAY_FILTER_USE_BOTH
-        );
+        $masked = [];
+
+        foreach ($this->maskedItems as $key => [$value, $id]) {
+            if (
+                array_key_exists($key, $context)
+                && $context[$key] === $value
+                && self::referenceId($context, $key) === $id
+            ) {
+                $masked[$key] = $value;
+            }
+        }
+
+        return $masked;
     }
 
     /**
@@ -248,10 +263,7 @@ class GdprProcessor implements ProcessorInterface
     {
         $value = $items[$key];
 
-        if (
-            is_object($value)
-            || ReflectionReference::fromArrayElement($items, $key) instanceof ReflectionReference
-        ) {
+        if (is_object($value) || self::referenceId($items, $key) !== null) {
             return false;
         }
 
@@ -259,6 +271,16 @@ class GdprProcessor implements ProcessorInterface
             array_keys($value),
             static fn(int|string $inner): bool => self::isFixed($value, $inner, $levels - 1)
         );
+    }
+
+    /**
+     * Get the ID that all copies of a reference share, or null when the item is none.
+     *
+     * @param array<array-key, mixed> $items
+     */
+    private static function referenceId(array $items, int|string $key): ?string
+    {
+        return ReflectionReference::fromArrayElement($items, $key)?->getId();
     }
 
     /**

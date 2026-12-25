@@ -462,6 +462,55 @@ final class MaskingPipelineRegressionTest extends TestCase
     }
 
     /**
+     * A pseudonym can look like the real number of somebody else. Another entry can be written
+     * before the masked one, for example by a processor that runs first.
+     */
+    public function testAnEqualValueOfAnotherEntryIsMaskedAsUsual(): void
+    {
+        $next = static fn(mixed $value): string => (string) ((int) $value + 1);
+        $processor = $this->createProcessor([], [], ['id' => $next]);
+        $masked = $processor->getOrchestrator()->processContext(['id' => '7', 'url' => '/a']);
+        $log = fn(array $context): array =>
+            $processor($this->createLogRecord('x', $context))->context;
+        $contexts = [];
+
+        $processor->logMasked(
+            $masked,
+            static function (array $context) use ($processor, $log, &$contexts): void {
+                $contexts['other'] = $log(['id' => '8', 'url' => '/a']);
+                $processor->logMasked(['id' => '8'], static function () use ($log, &$contexts): void {
+                    $contexts['nested'] = $log(['id' => '8']);
+                });
+                $contexts['intended'] = $log($context);
+                $contexts['with shared data'] = $log(array_merge(['app' => 'shop'], $context));
+                $processor->logMasked(
+                    $context,
+                    static function (array $same) use ($log, &$contexts): void {
+                        $contexts['passed on'] = $log($same);
+                    }
+                );
+                $contexts['rebuilt'] = $log(array_map(strval(...), $context));
+                $context['id'] = '20';
+                $contexts['overwritten'] = $log($context);
+            }
+        );
+
+        $this->assertSame(['id' => '8', 'url' => '/a'], $masked);
+        $this->assertEquals(
+            [
+                'other' => ['id' => '9', 'url' => '/a'],
+                'nested' => ['id' => '9'],
+                'intended' => $masked,
+                'with shared data' => ['app' => 'shop'] + $masked,
+                'passed on' => $masked,
+                'rebuilt' => ['id' => '9', 'url' => '/a'],
+                'overwritten' => ['id' => '21', 'url' => '/a'],
+            ],
+            $contexts
+        );
+    }
+
+    /**
      * The object stays the same instance when somebody writes to it on the way to the channel.
      */
     public function testAnObjectThatChangesAfterItWasMaskedIsMaskedAgain(): void
