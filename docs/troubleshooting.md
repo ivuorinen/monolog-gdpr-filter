@@ -258,7 +258,7 @@ use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 
 $orchestrator = new MaskingOrchestrator($patterns);
-$streaming = new StreamingProcessor($orchestrator, chunkSize: 100);
+$streaming = new StreamingProcessor($orchestrator);
 
 // Process file without loading entirely into memory
 $lineParser = fn(string $line): array => ['message' => $line, 'context' => []];

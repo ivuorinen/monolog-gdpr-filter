@@ -43,8 +43,7 @@ final class ObjectMasker
     public function mask(object $object, Closure $maskString, Closure $maskArray): mixed
     {
         return match (true) {
-            // Dates and enums hold no free text, and formatters treat them specially.
-            $object instanceof DateTimeInterface, $object instanceof UnitEnum => $object,
+            self::isKeptAsObject($object) => $object,
             $object instanceof Throwable => $this->maskThrowable($object, $maskString),
             default => $this->maskContent($object, $maskString, $maskArray),
         };
@@ -59,7 +58,7 @@ final class ObjectMasker
     private function maskContent(object $object, Closure $maskString, Closure $maskArray): mixed
     {
         try {
-            $plain = $this->toPlainValue($object);
+            $plain = self::toPlainValue($object);
         } catch (Throwable) {
             // The content is unknown, so it cannot be declared harmless.
             return Mask::MASK_REDACTED;
@@ -81,9 +80,39 @@ final class ObjectMasker
     }
 
     /**
+     * Get the items of an object to which a field rule can apply.
+     *
+     * An object that cannot be read has none. mask() then replaces it as a whole.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function itemsOf(object $object): array
+    {
+        if (self::isKeptAsObject($object) || $object instanceof Throwable) {
+            return [];
+        }
+
+        try {
+            $plain = self::toPlainValue($object);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return is_array($plain) ? $plain : [];
+    }
+
+    /**
+     * Dates and enums hold no free text, and formatters treat them specially.
+     */
+    private static function isKeptAsObject(object $object): bool
+    {
+        return $object instanceof DateTimeInterface || $object instanceof UnitEnum;
+    }
+
+    /**
      * Convert an object the way Monolog's formatters do: jsonSerialize(), __toString(), JSON.
      */
-    private function toPlainValue(object $object): mixed
+    private static function toPlainValue(object $object): mixed
     {
         if ($object instanceof Stringable && !$object instanceof JsonSerializable) {
             return (string) $object;
@@ -96,7 +125,9 @@ final class ObjectMasker
      * Mask the message of an exception and of every previous exception.
      *
      * The result has the same class, since error trackers and formatters check for Throwable.
-     * Arguments are removed from the trace of a copy, because getTraceAsString() prints them.
+     * Arguments are removed from the trace, because getTraceAsString() prints them and error
+     * trackers read them. An exception with arguments is therefore always copied. Its message can
+     * be harmless, and PHP shortens arguments so much that no pattern finds them.
      * Properties that a subclass adds are copied unchanged. Monolog prints few of them, such as
      * the details of a SoapFault, and those are not masked.
      *
@@ -115,6 +146,7 @@ final class ObjectMasker
             $message === $throwable->getMessage()
             && $previous === $original
             && $maskString($trace) === $trace
+            && !self::hasArguments($throwable)
         ) {
             return $throwable;
         }
@@ -133,6 +165,22 @@ final class ObjectMasker
                 'file' => $throwable->getFile() . ':' . $throwable->getLine(),
             ];
         }
+    }
+
+    /**
+     * Check whether the trace holds arguments of a call.
+     *
+     * PHP lists the path of an included file as an argument, even when it records no others.
+     */
+    private static function hasArguments(Throwable $throwable): bool
+    {
+        $includes = ['include', 'include_once', 'require', 'require_once'];
+
+        return array_any(
+            $throwable->getTrace(),
+            static fn(array $frame): bool => ($frame['args'] ?? []) !== []
+                && !in_array($frame['function'], $includes, true)
+        );
     }
 
     /**

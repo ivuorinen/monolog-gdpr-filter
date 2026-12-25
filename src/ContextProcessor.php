@@ -43,29 +43,36 @@ class ContextProcessor
     {
         $processedFields = [];
         foreach ($this->fieldPaths as $path => $config) {
-            if (!$accessor->has($path)) {
-                continue;
+            foreach ($accessor->locate($path) as $keys) {
+                $this->maskField($accessor, $path, $keys, $config);
+                $processedFields[$path] = $path;
             }
-
-            $value = $accessor->get($path, "");
-            $action = $this->maskValue($path, $value, $config);
-            if ($action['remove'] ?? false) {
-                $accessor->delete($path);
-                $this->logAudit($path, $value, null);
-                $processedFields[] = $path;
-                continue;
-            }
-
-            $masked = $action['masked'];
-            if ($masked !== null && $masked !== $value) {
-                $accessor->set($path, $masked);
-                $this->logAudit($path, $value, $this->auditText($masked));
-            }
-
-            $processedFields[] = $path;
         }
 
-        return $processedFields;
+        return array_values($processedFields);
+    }
+
+    /**
+     * Apply a field rule to one place. Null is a result like any other and blanks the field.
+     *
+     * @param non-empty-list<string> $keys
+     */
+    private function maskField(
+        DotArrayAccessor $accessor,
+        string $path,
+        array $keys,
+        FieldMaskConfig|string $config
+    ): void {
+        $value = $accessor->read($keys);
+        $action = $this->maskValue($path, $value, $config);
+
+        if ($action['remove']) {
+            $accessor->remove($keys);
+            $this->logAudit($path, $value, null);
+        } elseif ($action['masked'] !== $value) {
+            $accessor->replace($keys, $action['masked']);
+            $this->logAudit($path, $value, $this->auditText($action['masked']));
+        }
     }
 
     /**
@@ -84,33 +91,50 @@ class ContextProcessor
     ): array {
         $processedFields = [];
         foreach ($this->customCallbacks as $path => $callback) {
-            if (!$accessor->has($path) || in_array($path, $alreadyProcessed, true)) {
+            if (in_array($path, $alreadyProcessed, true)) {
                 continue;
             }
 
-            $value = $accessor->get($path);
-            try {
-                $masked = $callback($value);
-            } catch (Throwable $e) {
-                // Log callback error but continue processing. The field was meant to be masked,
-                // and the patterns skip processed fields, so the value must not stay as it is.
-                $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
-                $errorMsg = 'Callback failed: ' . $sanitized;
-                $accessor->set($path, Mask::MASK_REDACTED);
-                $this->logAudit($path . '_callback_error', $value, $errorMsg);
-                $processedFields[] = $path;
-                continue;
+            foreach ($accessor->locate($path) as $keys) {
+                $this->runCallback($accessor, $path, $keys, $callback);
+                $processedFields[$path] = $path;
             }
-
-            if ($masked !== $value) {
-                $accessor->set($path, $masked);
-                $this->logAudit($path, $value, $this->auditText($masked));
-            }
-
-            $processedFields[] = $path;
         }
 
-        return $processedFields;
+        return array_values($processedFields);
+    }
+
+    /**
+     * Run a callback for one place.
+     *
+     * A callback that fails must not stop the others. The field was meant to be masked, and the
+     * patterns skip processed fields, so the value must not stay as it is.
+     *
+     * @param non-empty-list<string> $keys
+     * @param callable(mixed): mixed $callback
+     */
+    private function runCallback(
+        DotArrayAccessor $accessor,
+        string $path,
+        array $keys,
+        callable $callback
+    ): void {
+        $value = $accessor->read($keys);
+
+        try {
+            $masked = $callback($value);
+        } catch (Throwable $e) {
+            $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
+            $accessor->replace($keys, Mask::MASK_REDACTED);
+            $this->logAudit($path . '_callback_error', $value, 'Callback failed: ' . $sanitized);
+
+            return;
+        }
+
+        if ($masked !== $value) {
+            $accessor->replace($keys, $masked);
+            $this->logAudit($path, $value, $this->auditText($masked));
+        }
     }
 
     /**

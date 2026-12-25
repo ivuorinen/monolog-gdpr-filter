@@ -499,7 +499,9 @@ public function getName(): string
 
 ### 3. Handle Errors Gracefully
 
-Plugins should not throw exceptions that break logging:
+When a hook throws an exception, its message or context is replaced with `***REDACTED***`, because nobody
+knows what the hook would have hidden. The audit logger receives a `plugin_error` entry with the plugin
+name and the exception class. Catch exceptions yourself to keep the rest of the data:
 
 ```php
 public function preProcessContext(array $context): array
@@ -508,8 +510,8 @@ public function preProcessContext(array $context): array
         // Risky operation
         $context['processed'] = $this->riskyTransform($context);
     } catch (\Throwable $e) {
-        // Log error but don't break logging
-        error_log("Plugin error: " . $e->getMessage());
+        // The message of the exception can contain the data that failed
+        error_log('Plugin error: ' . $e::class);
     }
 
     return $context;  // Always return context

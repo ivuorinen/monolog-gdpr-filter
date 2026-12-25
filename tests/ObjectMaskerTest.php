@@ -106,10 +106,15 @@ final class ObjectMaskerTest extends TestCase
 
     public function testObjectsWithoutSensitiveDataKeepTheirIdentity(): void
     {
+        // An exception with recorded arguments is always replaced
+        $ignoreArguments = (string) ini_set('zend.exception_ignore_args', '1');
+        $exception = new RuntimeException('Connection refused');
+        ini_set('zend.exception_ignore_args', $ignoreArguments);
+
         $objects = [
             new DateTimeImmutable(TestConstants::DOB),
             Level::Info,
-            new RuntimeException('Connection refused'),
+            $exception,
             new ArrayObject(['a' => 1]),
             (object) ['a' => 1.0],
             strlen(...),

@@ -25,6 +25,13 @@ class GdprProcessor implements ProcessorInterface
     private readonly MaskingOrchestrator $orchestrator;
 
     /**
+     * Context that is being logged after this processor has masked it. See logMasked().
+     *
+     * @var array<array-key, mixed>
+     */
+    private array $maskedContext = [];
+
+    /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
      * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
@@ -168,16 +175,59 @@ class GdprProcessor implements ProcessorInterface
         }
 
         // Delegate to orchestrator
-        $result = $this->orchestrator->process($record->message, $record->context);
+        $masked = $this->alreadyMasked($record->context);
+        $result = $this->orchestrator->process(
+            $record->message,
+            array_diff_key($record->context, $masked)
+        );
 
         return $record->with(
             message: $result['message'],
-            context: $result['context'],
+            context: $result['context'] + $masked,
             extra: $this->orchestrator->getRecursiveProcessor()->processContext(
                 $record->extra,
                 [],
                 'extra'
             )
+        );
+    }
+
+    /**
+     * Log a context that this processor has masked before.
+     *
+     * The channel often runs the same processor. A callback would then get its own result, and one
+     * that hashes would give the same user two pseudonyms. Values that change on the way to the
+     * channel, or that are added there, are masked as usual. GdprLogMiddleware logs this way.
+     *
+     * @param array<array-key, mixed> $context
+     * @param callable(array<array-key, mixed>): void $log Writes the entry with the given context
+     */
+    public function logMasked(array $context, callable $log): void
+    {
+        $previous = $this->maskedContext;
+        $this->maskedContext = $context;
+
+        try {
+            $log($context);
+        } finally {
+            $this->maskedContext = $previous;
+        }
+    }
+
+    /**
+     * Get the items of a context that came from logMasked() and are still the same.
+     *
+     * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
+     */
+    private function alreadyMasked(array $context): array
+    {
+        return $this->maskedContext === [] ? [] : array_filter(
+            $context,
+            fn(mixed $value, int|string $key): bool =>
+                array_key_exists($key, $this->maskedContext)
+                && $this->maskedContext[$key] === $value,
+            ARRAY_FILTER_USE_BOTH
         );
     }
 
@@ -221,8 +271,7 @@ class GdprProcessor implements ProcessorInterface
     }
 
     /**
-     * Mask a string using all regex patterns with optimized caching and batch processing.
-     * Also handles JSON strings within the message.
+     * Mask the JSON inside a string and then the whole string with all patterns.
      */
     public function regExpMessage(string $message = ''): string
     {
@@ -230,8 +279,8 @@ class GdprProcessor implements ProcessorInterface
     }
 
     /**
-     * Recursively mask all string values in an array using regex patterns with depth limiting
-     * and memory-efficient processing for large nested structures.
+     * Mask all strings in an array with the patterns. What lies below the maximum depth is
+     * replaced.
      *
      * @param array<mixed>|string $data
      * @param int $currentDepth Current recursion depth
@@ -246,8 +295,8 @@ class GdprProcessor implements ProcessorInterface
      * Mask a string using all regex patterns.
      *
      * Delegates to the orchestrator so there is a single pattern-application
-     * implementation: patterns are applied one at a time, so a single failing
-     * pattern cannot void the masking performed by the others.
+     * implementation, in which a failing pattern cannot void the masking performed by the
+     * others. JSON inside the string is not decoded.
      */
     public function maskMessage(string $value = ''): string
     {

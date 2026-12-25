@@ -188,8 +188,7 @@ final class GdprProcessorComprehensiveTest extends TestCase
 
         $this->assertIsArray($patterns);
         $this->assertNotEmpty($patterns);
-        // Check for Finnish HETU pattern
-        $this->assertArrayHasKey('/\b\d{6}[-+A]?\d{3}[A-Z]\b/u', $patterns);
+        $this->assertContains(Mask::MASK_HETU, $patterns);
 
         // Assert behaviour rather than the pattern literal: the defaults must mask a US
         // SSN and a HETU both standalone and embedded in a message.

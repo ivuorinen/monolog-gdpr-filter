@@ -275,10 +275,8 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
      */
     private function applyStaticReplacement(mixed $value, FieldMaskConfig $config): mixed
     {
-        $replacement = $config->getReplacement();
-        if ($replacement === null) {
-            return $value;
-        }
+        // A rule can be created without a replacement. The value was still meant to be masked.
+        $replacement = $config->getReplacement() ?? Mask::MASK_MASKED;
 
         // Try to preserve type if the replacement can be converted
         $result = $replacement;

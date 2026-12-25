@@ -463,4 +463,26 @@ final class ContextProcessorTest extends TestCase
         $entry = ['field_callback_error', 'Callback failed: db password=***'];
         $this->assertSame([$entry, $entry], $audit);
     }
+
+    /**
+     * Each rule copied the whole context: 100 rules and 10,000 keys took 82 ms.
+     */
+    public function testTheCostOfARuleDoesNotDependOnTheSizeOfTheContext(): void
+    {
+        $rules = [];
+        $context = array_fill_keys(range(1000, 101000), 1);
+        for ($i = 0; $i < 200; $i++) {
+            $rules["field$i"] = FieldMaskConfig::replace('[X]');
+            $context["field$i"] = 'x';
+        }
+
+        $accessor = new DotArrayAccessor($context);
+        $processor = new ContextProcessor($rules, [], null, strval(...));
+
+        $start = microtime(true);
+        $this->assertCount(200, $processor->maskFieldPaths($accessor));
+        // Took more than a second with a copy per rule
+        $this->assertLessThan(0.5, microtime(true) - $start);
+        $this->assertSame('[X]', $accessor->get('field199'));
+    }
 }

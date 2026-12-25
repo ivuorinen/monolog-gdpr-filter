@@ -88,7 +88,10 @@ class GdprLogMiddleware
         // Apply GDPR filtering to the entire request data
         $filteredData = $this->processor->getOrchestrator()->processContext($requestData);
 
-        Log::info('HTTP Request', $filteredData);
+        $this->processor->logMasked(
+            $filteredData,
+            static fn(array $context) => Log::info('HTTP Request', $context)
+        );
     }
 
     /**
@@ -146,13 +149,16 @@ class GdprLogMiddleware
         // Apply GDPR filtering
         $filteredData = $this->processor->getOrchestrator()->processContext($responseData);
 
-        match (true) {
-            $response->getStatusCode() >= 500 =>
-                Log::error(self::LOG_MESSAGE_HTTP_RESPONSE, $filteredData),
-            $response->getStatusCode() >= 400 =>
-                Log::warning(self::LOG_MESSAGE_HTTP_RESPONSE, $filteredData),
-            default => Log::info(self::LOG_MESSAGE_HTTP_RESPONSE, $filteredData)
-        };
+        $this->processor->logMasked(
+            $filteredData,
+            static fn(array $context) => match (true) {
+                $response->getStatusCode() >= 500 =>
+                    Log::error(self::LOG_MESSAGE_HTTP_RESPONSE, $context),
+                $response->getStatusCode() >= 400 =>
+                    Log::warning(self::LOG_MESSAGE_HTTP_RESPONSE, $context),
+                default => Log::info(self::LOG_MESSAGE_HTTP_RESPONSE, $context)
+            }
+        );
     }
 
     /**

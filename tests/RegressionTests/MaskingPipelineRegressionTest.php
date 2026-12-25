@@ -10,6 +10,9 @@ use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -297,5 +300,140 @@ final class MaskingPipelineRegressionTest extends TestCase
 
         $record = $this->createLogRecord(context: [$field => 'hunter2']);
         $this->assertSame($expected, $processor($record)->context);
+    }
+
+    /**
+     * The compact form went through the whole masker again, which doubled the work per level:
+     * 8 KB took 7 seconds at level 11.
+     */
+    public function testJsonStringsInsideJsonStringsTakeLinearTime(): void
+    {
+        $text = str_repeat('ordinary text ', 100);
+        for ($level = 0; $level < 14; $level++) {
+            $text = '[ ' . json_encode($text, JSON_THROW_ON_ERROR) . ']';
+        }
+
+        $start = microtime(true);
+        $masked = $this->createProcessor(DefaultPatterns::get())->regExpMessage($text);
+
+        $this->assertLessThan(1.0, microtime(true) - $start);
+        $this->assertSame($text, $masked);
+    }
+
+    /**
+     * A pattern with a key needs the compact form of the JSON. A float would change the number.
+     */
+    public function testAPatternWithAKeyKeepsTheDigitsOfALargeNumber(): void
+    {
+        $processor = $this->createProcessor(['/"(pin)":"[^"]*"/' => '"$1":"#"']);
+
+        $this->assertSame(
+            '{"id":12345678901234567890,"pin":"#","none":{}}',
+            $processor->regExpMessage('{"id": 12345678901234567890, "pin": "1234", "none": {}}')
+        );
+    }
+
+    /**
+     * JSON is recognised as a whole or inside other text, and both have to give the same result.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function jsonPositionProvider(): array
+    {
+        return [
+            'object' => ['{"n": 5}', '{"n":0}'],
+            'list' => ['[5, "a"]', '[0,"a"]'],
+            'escaped quote before a bracket' => ['{"a": "q\"[", "n": 5}', '{"a":"q\"[","n":0}'],
+        ];
+    }
+
+    #[DataProvider('jsonPositionProvider')]
+    public function testJsonIsMaskedTheSameWayAnywhereInText(string $json, string $expected): void
+    {
+        $processor = $this->createProcessor([], dataTypeMasks: ['integer' => '0']);
+
+        foreach (['', ' ', "\n", 'x ', ' x', '] '] as $around) {
+            $this->assertSame($expected . $around, $processor->regExpMessage($json . $around));
+            $this->assertSame($around . $expected, $processor->regExpMessage($around . $json));
+        }
+    }
+
+    /**
+     * Without arguments in the trace, an exception says nothing about the data it was thrown for.
+     */
+    public function testArgumentsAreRemovedFromExceptionsWithAHarmlessMessage(): void
+    {
+        $ignore = (string) ini_set('zend.exception_ignore_args', '0');
+        $length = (string) ini_set('zend.exception_string_param_max_len', '15');
+
+        try {
+            $login = static fn(string $password): TestException => new TestException('No login');
+            $exception = new TestException('Outer', 0, $login('hunter2'));
+            $this->assertStringContainsString('hunter2', (string) $exception);
+
+            $record = $this->createLogRecord('x', ['exception' => $exception]);
+            $masked = $this->createProcessor(DefaultPatterns::get())($record)->context['exception'];
+            $this->assertInstanceOf(TestException::class, $masked);
+            $this->assertStringContainsString('No login', (string) $masked);
+            $this->assertStringNotContainsString('hunter2', (string) $masked);
+        } finally {
+            ini_set('zend.exception_ignore_args', $ignore);
+            ini_set('zend.exception_string_param_max_len', $length);
+        }
+
+        $this->assertSame('Outer', $masked->getMessage());
+        $this->assertSame($exception->getLine(), $masked->getLine());
+        $this->assertSame([], array_column($masked->getPrevious()?->getTrace() ?? [], 'args'));
+    }
+
+    /**
+     * Only the last pattern knows a long key of capitals and digits.
+     */
+    public function testAKeyOfCapitalsAndDigitsIsMasked(): void
+    {
+        $this->assertSame(
+            Mask::MASK_APIKEY,
+            $this->createProcessor(DefaultPatterns::get())->maskMessage('ZXCV7TYUI9PLKJH2GFDSQ')
+        );
+    }
+
+    /**
+     * An entry that was masked before it is logged, as the Laravel middleware does.
+     */
+    public function testValuesThatAreMaskedAlreadyAreNotMaskedAgain(): void
+    {
+        $handler = new TestHandler();
+        $hash = static fn(mixed $value): string => 'h(' . $value . ')';
+        $audit = [];
+        $processor = new GdprProcessor(
+            DefaultPatterns::get(),
+            [TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace('[NAME]')],
+            ['id' => $hash],
+            function (string $path) use (&$audit): void {
+                $audit[] = $path;
+            }
+        );
+        $logger = new Logger('test', [$handler], [$processor]);
+        $masked = $processor->getOrchestrator()->processContext(['id' => '7', 'url' => '/a']);
+
+        // Laravel adds the context that the application shares between entries
+        $processor->logMasked($masked, static function (array $context) use ($logger): void {
+            $logger->info(TestConstants::EMAIL_TEST, ['user' => ['name' => 'Jane']] + $context);
+            $logger->info('changed', ['id' => '8'] + $context);
+        });
+        $logger->info('later', $masked);
+
+        $this->assertSame(
+            [
+                [Mask::MASK_EMAIL, ['user' => ['name' => '[NAME]'], 'id' => 'h(7)', 'url' => '/a']],
+                ['changed', ['id' => 'h(8)', 'url' => '/a']],
+                ['later', ['id' => 'h(h(7))', 'url' => '/a']],
+            ],
+            array_map(
+                static fn(LogRecord $record): array => [$record->message, $record->context],
+                $handler->getRecords()
+            )
+        );
+        $this->assertSame(['id', TestConstants::FIELD_USER_NAME, 'id', 'id'], $audit);
     }
 }

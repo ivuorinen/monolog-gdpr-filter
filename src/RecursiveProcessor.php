@@ -142,7 +142,7 @@ class RecursiveProcessor
                 $this->objectMasker->mask(
                     $value,
                     fn(string $text): string => $this->maskString($text, $path),
-                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
+                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, $handled)
                 ),
             default => $this->maskByType($value, $path),
         };

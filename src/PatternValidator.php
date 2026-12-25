@@ -106,6 +106,20 @@ final class PatternValidator
     }
 
     /**
+     * Say why validate() refuses a pattern.
+     *
+     * Many patterns that can be slow are correct otherwise. Their author needs to know what to
+     * change, not to look for a syntax error.
+     */
+    public function describeProblem(string $pattern): string
+    {
+        return $this->testPatternCompilation($pattern) && $this->checkDangerousPattern($pattern)
+            ? 'The pattern can be slow. Replace * and + by a limit such as {0,200}, or add a + to '
+                . 'make them possessive'
+            : 'Invalid regex pattern syntax';
+    }
+
+    /**
      * Validate all patterns for security before use.
      *
      * @param array<string, string> $patterns

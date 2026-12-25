@@ -514,6 +514,47 @@ final class StreamingProcessorTest extends TestCase
         $stream->current();
         unset($stream);
 
-        $this->assertSame([['streaming.processed', 3, 1]], $calls);
+        $this->assertSame([['streaming.processed', 1, 1]], $calls);
+    }
+
+    public function testARecordThatCannotBeProcessedIsMissingInTheAuditEntry(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            3,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+            }
+        );
+        $good = [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+        $broken = [TestConstants::FIELD_MESSAGE => [], 'context' => []];
+
+        try {
+            iterator_to_array($processor->processStream([$good, $broken, $good]), false);
+            $this->fail('The record has no message');
+        } catch (\TypeError) {
+            $this->assertSame([['streaming.processed', 2, 1]], $calls);
+        }
+    }
+
+    /**
+     * The first result came out only after a whole chunk had been read.
+     */
+    public function testARecordIsHandedOutBeforeTheNextOneIsRead(): void
+    {
+        $read = new \ArrayObject();
+        $records = (static function () use ($read): \Generator {
+            foreach (range(1, 5) as $number) {
+                $read->append($number);
+                yield [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+            }
+        })();
+
+        $stream = (new StreamingProcessor($this->createOrchestrator(), 3))->processStream($records);
+        $stream->current();
+        $this->assertCount(1, $read);
+        $stream->next();
+        $this->assertCount(2, $read);
     }
 }

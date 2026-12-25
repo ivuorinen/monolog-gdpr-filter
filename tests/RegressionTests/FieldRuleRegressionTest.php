@@ -1,0 +1,299 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\RegressionTests;
+
+use ArrayObject;
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
+use Ivuorinen\MonologGdprFilter\ContextProcessor;
+use Ivuorinen\MonologGdprFilter\DefaultPatterns;
+use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
+use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
+use JsonSerializable;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Tests\TestConstants;
+use Tests\TestException;
+
+/**
+ * Field rules and callbacks that were skipped without a sign of it.
+ *
+ * Names and passwords have no pattern, so a rule that finds nothing leaves them in the log.
+ */
+#[CoversClass(MaskingOrchestrator::class)]
+#[CoversClass(ContextProcessor::class)]
+#[CoversClass(DotArrayAccessor::class)]
+final class FieldRuleRegressionTest extends TestCase
+{
+    private const string SECRET = 'hunter2';
+
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, FieldMaskConfig|string> $rules
+     * @param array<string, callable(mixed): mixed> $callbacks
+     * @param array<string, string> $typeMasks
+     */
+    private function logged(
+        array $context,
+        array $rules = [],
+        array $callbacks = [],
+        array $typeMasks = []
+    ): string {
+        $orchestrator = new MaskingOrchestrator(
+            DefaultPatterns::get(),
+            $rules,
+            $callbacks,
+            dataTypeMasks: $typeMasks
+        );
+
+        $masked = $orchestrator->processContext($context);
+
+        return (string) json_encode($masked, JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @return array<string, array{object}>
+     */
+    public static function userObjectProvider(): array
+    {
+        $data = [TestConstants::CONTEXT_PASSWORD => self::SECRET, 'name' => 'Jane', 'id' => 7];
+
+        return [
+            'stdClass' => [(object) $data],
+            'ArrayObject' => [new ArrayObject($data)],
+            'public properties' => [
+                new class (self::SECRET, 'Jane', 7) {
+                    public function __construct(
+                        public string $password,
+                        public string $name,
+                        public int $id
+                    ) {}
+                },
+            ],
+            'JsonSerializable' => [
+                new class ($data) implements JsonSerializable {
+                    /**
+                     * @param array<string, int|string> $data
+                     */
+                    public function __construct(private readonly array $data)
+                    {}
+
+                    /**
+                     * @return array<string, int|string>
+                     */
+                    #[\Override]
+                    public function jsonSerialize(): array
+                    {
+                        return $this->data;
+                    }
+                },
+            ],
+        ];
+    }
+
+    #[DataProvider('userObjectProvider')]
+    public function testRulesAndCallbacksReachIntoObjects(object $user): void
+    {
+        $before = json_encode($user);
+
+        $this->assertSame(
+            '{"user":{"name":"[NAME]","id":"id-7"},"list":[{"name":"J***","id":7}]}',
+            $this->logged(
+                ['user' => $user, 'list' => [$user]],
+                [
+                    TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
+                    TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace('[NAME]'),
+                    'list.0.password' => FieldMaskConfig::remove(),
+                    'list.0.name' => FieldMaskConfig::regexMask('/(?<=J)\w+/', Mask::MASK_GENERIC),
+                ],
+                ['user.id' => static fn(mixed $id): string => 'id-' . $id]
+            )
+        );
+        $this->assertSame($before, json_encode($user), 'the object of the application');
+    }
+
+    /**
+     * Handlers may rely on the type of an object, so only a rule that finds something changes it.
+     */
+    #[DataProvider('userObjectProvider')]
+    public function testAnObjectWithoutTheFieldStaysTheSameInstance(object $user): void
+    {
+        $orchestrator = new MaskingOrchestrator([], ['user.token' => FieldMaskConfig::remove()]);
+
+        $this->assertSame(['user' => $user], $orchestrator->processContext(['user' => $user]));
+    }
+
+    public function testAMaskForObjectsStillReplacesTheWholeObject(): void
+    {
+        $logged = $this->logged(
+            ['user' => new ArrayObject([TestConstants::CONTEXT_PASSWORD => 'x', 'name' => 'Jane'])],
+            [TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()],
+            typeMasks: ['object' => Mask::MASK_OBJECT]
+        );
+
+        $this->assertStringContainsString(Mask::MASK_OBJECT, $logged);
+        $this->assertStringNotContainsString('Jane', $logged);
+    }
+
+    /**
+     * The patterns must not run on the result of a rule, in an object as little as in an array.
+     */
+    public function testTheResultOfARuleInAnObjectIsFinal(): void
+    {
+        $this->assertSame(
+            '{"user":{"contact":"' . TestConstants::EMAIL_TEST . '"}}',
+            $this->logged(
+                ['user' => (object) ['contact' => 'x']],
+                ['user.contact' => FieldMaskConfig::replace(TestConstants::EMAIL_TEST)]
+            )
+        );
+    }
+
+    public function testAnObjectThatCannotBeReadIsRedacted(): void
+    {
+        $broken = new class implements JsonSerializable {
+            #[\Override]
+            public function jsonSerialize(): never
+            {
+                throw new TestException('no data');
+            }
+        };
+
+        $this->assertSame(
+            '{"user":"' . Mask::MASK_REDACTED . '"}',
+            $this->logged(
+                ['user' => $broken],
+                [TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]
+            )
+        );
+    }
+
+    /**
+     * OpenTelemetry and ECS keep keys with dots inside "attributes" or "labels".
+     *
+     * @return array<string, array{string, array<string, mixed>, string}>
+     */
+    public static function dottedKeyProvider(): array
+    {
+        $secret = self::SECRET;
+
+        return [
+            'inside an array' => [
+                'attributes.user.password',
+                ['attributes' => [TestConstants::FIELD_USER_PASSWORD => $secret, 'a' => 1]],
+                '{"attributes":{"' . TestConstants::FIELD_USER_PASSWORD . '":"[X]","a":1}}',
+            ],
+            'parent with a dot' => [
+                'user.profile.password',
+                ['user.profile' => [TestConstants::CONTEXT_PASSWORD => $secret]],
+                '{"user.profile":{"' . TestConstants::CONTEXT_PASSWORD . '":"[X]"}}',
+            ],
+            'in an object' => [
+                'attributes.user.password',
+                ['attributes' => (object) [TestConstants::FIELD_USER_PASSWORD => $secret]],
+                '{"attributes":{"' . TestConstants::FIELD_USER_PASSWORD . '":"[X]"}}',
+            ],
+            'every notation at once' => [
+                'a.b.c',
+                [
+                    'a' => ['b.c' => $secret, 'b' => ['c' => $secret]],
+                    'a.b' => ['c' => $secret],
+                    'a.b.c' => $secret,
+                ],
+                '{"a":{"b.c":"[X]","b":{"c":"[X]"}},"a.b":{"c":"[X]"},"a.b.c":"[X]"}',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    #[DataProvider('dottedKeyProvider')]
+    public function testARuleFindsKeysWithDotsAtEveryLevel(
+        string $path,
+        array $context,
+        string $expected
+    ): void {
+        $rule = FieldMaskConfig::replace('[X]');
+        $callback = static fn(): string => '[X]';
+        $this->assertSame($expected, $this->logged($context, [$path => $rule]));
+        $this->assertSame($expected, $this->logged($context, [], [$path => $callback]));
+        $this->assertStringNotContainsString(
+            self::SECRET,
+            $this->logged($context, [$path => FieldMaskConfig::remove()])
+        );
+    }
+
+    /**
+     * Null blanks a field. It counted as "no change" when the path also had a rule.
+     */
+    public function testACallbackThatReturnsNullBlanksTheFieldWithAndWithoutARule(): void
+    {
+        $callbacks = [TestConstants::FIELD_USER_NAME => static fn(): null => null];
+        $context = ['user' => ['name' => 'Jane']];
+
+        $this->assertSame('{"user":{"name":null}}', $this->logged($context, [], $callbacks));
+        $this->assertSame(
+            '{"user":{"name":null}}',
+            $this->logged(
+                $context,
+                [TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace('[NAME]')],
+                $callbacks
+            )
+        );
+    }
+
+    public function testAFailingCallbackDoesNotStopTheNextOne(): void
+    {
+        $this->assertSame(
+            '{"a":"' . Mask::MASK_REDACTED . '","b":"[B]"}',
+            $this->logged(['a' => 'Jane', 'b' => 'Smith'], [], [
+                'a' => static fn(): never => throw new TestException('broken'),
+                'b' => static fn(): string => '[B]',
+            ])
+        );
+    }
+
+    /**
+     * An item can be a reference to a variable of the application, at any level.
+     */
+    public function testRulesDoNotChangeDataBehindReferences(): void
+    {
+        $inner = [TestConstants::CONTEXT_PASSWORD => self::SECRET, 'name' => 'Jane'];
+        $user = ['login' => &$inner];
+        $context = ['user' => &$user, 'other' => 'x'];
+        $rules = [
+            'user.login.password' => FieldMaskConfig::remove(),
+            'user.login.name' => FieldMaskConfig::replace('[NAME]'),
+        ];
+
+        $this->assertSame(
+            '{"user":{"login":{"name":"[NAME]"}},"other":"x"}',
+            $this->logged($context, $rules)
+        );
+        $this->assertSame(
+            [TestConstants::CONTEXT_PASSWORD => self::SECRET, 'name' => 'Jane'],
+            $inner
+        );
+        $this->assertSame(['login' => $inner], $user);
+    }
+
+    public function testTheProcessorAppliesRulesToObjectsInARecord(): void
+    {
+        $processor = new GdprProcessor(
+            DefaultPatterns::get(),
+            [TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]
+        );
+        $user = (object) [TestConstants::CONTEXT_PASSWORD => self::SECRET, 'id' => 1];
+        $context = ['user' => $user];
+
+        $this->assertEquals(
+            ['user' => (object) ['id' => 1]],
+            $processor->getOrchestrator()->process('x', $context)['context']
+        );
+    }
+}

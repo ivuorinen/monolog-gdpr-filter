@@ -443,4 +443,30 @@ final class InputValidatorTest extends TestCase
             'rule2' => is_string(...),
         ]);
     }
+
+    /**
+     * A refused pattern can be correct. "Invalid syntax" sent its author looking for a typo.
+     */
+    #[Test]
+    public function aPatternThatIsRefusedAsSlowIsNotCalledASyntaxError(): void
+    {
+        $slow = '/\bBearer\s+(?=\S*\d)[A-Za-z0-9._~+\/-]{10,}/i';
+        $this->assertNotFalse(preg_match($slow, ''));
+
+        $messages = [];
+        foreach ([$slow, TestConstants::PATTERN_INVALID_UNCLOSED, '/(?:a+)+(/'] as $pattern) {
+            try {
+                InputValidator::validatePatterns([$pattern => 'x']);
+            } catch (InvalidRegexPatternException $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+
+        $this->assertCount(3, $messages);
+        $this->assertStringContainsString('slow', $messages[0]);
+        $this->assertStringContainsString('{0,200}', $messages[0]);
+        $this->assertStringNotContainsString('syntax', $messages[0]);
+        $this->assertStringContainsString('Invalid regex pattern syntax', $messages[1]);
+        $this->assertStringContainsString('Invalid regex pattern syntax', $messages[2]);
+    }
 }

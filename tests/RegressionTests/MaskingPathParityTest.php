@@ -6,8 +6,10 @@ namespace Tests\RegressionTests;
 
 use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
+use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+use Ivuorinen\MonologGdprFilter\Strategies\FieldPathMaskingStrategy;
 use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
 use Ivuorinen\MonologGdprFilter\Strategies\StrategyManager;
 use Monolog\Level;
@@ -100,5 +102,41 @@ final class MaskingPathParityTest extends TestCase
 
         $this->assertSame($wired, $this->strategyMask($patterns, $value));
         $this->assertStringNotContainsString('secret-alpha', $wired);
+    }
+
+    /**
+     * A rule can be created without a replacement. One of the paths returned the value then.
+     */
+    #[Test]
+    public function testWiredAndStrategyPathsAgreeOnARuleWithoutReplacement(): void
+    {
+        $rules = [TestConstants::CONTEXT_PASSWORD => new FieldMaskConfig(FieldMaskConfig::REPLACE)];
+        $record = new LogRecord(new DateTimeImmutable(), 'parity', Level::Info, 'x', [
+            TestConstants::CONTEXT_PASSWORD => 'hunter2',
+        ]);
+
+        $wired = (new GdprProcessor([], $rules))($record)->context[TestConstants::CONTEXT_PASSWORD];
+        $manager = new StrategyManager([new FieldPathMaskingStrategy($rules)]);
+
+        $this->assertSame(Mask::MASK_MASKED, $wired);
+        $this->assertSame(
+            $wired,
+            $manager->maskValue('hunter2', TestConstants::CONTEXT_PASSWORD, $record)
+        );
+    }
+
+    /**
+     * A later pattern still applies to the text when an earlier one has broken its JSON syntax.
+     */
+    #[Test]
+    public function testEveryPatternAppliesAfterOneHasBrokenTheJson(): void
+    {
+        $strategy = new RegexMaskingStrategy(patterns: ['/"a":/' => 'a=', '/Jane/' => '[NAME]']);
+        $record = new LogRecord(new DateTimeImmutable(), 'parity', Level::Info, 'x');
+
+        $this->assertSame(
+            '{a="x","b":"[NAME]"}',
+            $strategy->mask(['a' => 'x', 'b' => 'Jane'], TestConstants::FIELD_MESSAGE, $record)
+        );
     }
 }

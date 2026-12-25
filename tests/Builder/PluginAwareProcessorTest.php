@@ -14,6 +14,7 @@ use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
+use Tests\TestException;
 use Tests\TestHelpers;
 
 #[CoversClass(PluginAwareProcessor::class)]
@@ -388,5 +389,69 @@ final class PluginAwareProcessorTest extends TestCase
 
         // plugin2 (priority 10) runs first in pre-processing, then plugin1 (priority 20)
         $this->assertSame('base-plugin2-plugin1', $result->message);
+    }
+
+    /**
+     * A log call must not stop the application. What a failed hook would have hidden is unknown.
+     */
+    public function testAFailingHookRedactsItsInputAndTheOtherHooksStillRun(): void
+    {
+        $broken = new class extends AbstractMaskingPlugin {
+            #[\Override]
+            public function getName(): string
+            {
+                return 'broken';
+            }
+
+            #[\Override]
+            public function preProcessMessage(string $message): string
+            {
+                throw new TestException('secret ' . $message);
+            }
+
+            #[\Override]
+            public function postProcessContext(array $context): array
+            {
+                throw new TestException('secret');
+            }
+        };
+        $suffix = new class (200) extends AbstractMaskingPlugin {
+            #[\Override]
+            public function getName(): string
+            {
+                return 'suffix';
+            }
+
+            #[\Override]
+            public function preProcessMessage(string $message): string
+            {
+                return $message . '!';
+            }
+        };
+        $audit = [];
+
+        $processor = GdprProcessorBuilder::create()
+            ->withAuditLogger($this->createAuditLogger($audit))
+            ->addPlugin($broken)
+            ->addPlugin($suffix)
+            ->buildWithPlugins();
+        $result = $processor($this->createLogRecord('Jane', ['name' => 'Jane']));
+
+        $this->assertSame(MaskConstants::MASK_REDACTED . '!', $result->message);
+        $this->assertSame([MaskConstants::MASK_REDACTED], $result->context);
+        $this->assertSame(
+            [
+                ['plugin_error', 'broken', TestException::class],
+                ['plugin_error', 'broken', TestException::class],
+            ],
+            array_map(
+                static fn(array $entry): array => [
+                    $entry['path'],
+                    $entry['original'],
+                    $entry[TestConstants::DATA_MASKED],
+                ],
+                $audit
+            )
+        );
     }
 }

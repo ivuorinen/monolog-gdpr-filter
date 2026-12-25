@@ -339,7 +339,7 @@ return [
 1. **GDPR not working**: Check if auto_register is true and channels are correctly configured
 2. **Performance issues**: Reduce pattern count, use field_paths instead of regex
 3. **Over-masking**: Make patterns more specific, put specific patterns first
-4. **Large log files**: Use `StreamingProcessor` with a smaller chunk size
+4. **Large log files**: Use `StreamingProcessor`, which keeps one record in memory at a time
 
 ### Debug Steps
 
