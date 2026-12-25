@@ -114,6 +114,7 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
         }
         .result-box {
+            display: block;
             background: #f8f9fa;
             padding: 15px;
             border-radius: 8px;
@@ -134,10 +135,12 @@
             border-left: 4px solid #38a169;
         }
         .patterns-list {
+            display: block;
             max-height: 250px;
             overflow-y: auto;
         }
         .pattern-item {
+            display: block;
             padding: 10px;
             border-bottom: 1px solid #f0f0f0;
             font-size: 12px;
@@ -212,36 +215,36 @@ IBAN: FI21 1234 5600 0007 85</textarea>
 
             <div class="card">
                 <h2>Masked Output</h2>
-                <div id="maskedOutput" class="result-box"
-                    role="status" aria-live="polite"
-                    aria-atomic="true">Masked output will appear here...</div>
+                <output id="maskedOutput" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Masked output will appear here...</output>
             </div>
 
             <div class="card">
                 <h2>Pattern Matches</h2>
-                <div id="matchesOutput" class="result-box"
-                    role="status" aria-live="polite"
-                    aria-atomic="true">Matches will appear here...</div>
+                <output id="matchesOutput" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Matches will appear here...</output>
             </div>
 
             <div class="card">
                 <h2>Default Patterns</h2>
-                <div id="defaultPatterns" class="patterns-list"
-                    role="status" aria-live="polite">Loading default patterns...</div>
+                <output id="defaultPatterns" class="patterns-list"
+                    aria-live="polite">Loading default patterns...</output>
             </div>
 
             <div class="card">
                 <h2>Audit Log</h2>
-                <div id="auditLog" class="result-box"
-                    role="status" aria-live="polite"
-                    aria-atomic="true">Audit log entries will appear here...</div>
+                <output id="auditLog" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Audit log entries will appear here...</output>
             </div>
 
             <div class="card" style="grid-column: 1 / -1;">
                 <h2>Full Results</h2>
-                <div id="fullResults" class="result-box"
-                    role="status" aria-live="polite"
-                    aria-atomic="true">Complete results will appear here...</div>
+                <output id="fullResults" class="result-box"
+                    aria-live="polite"
+                    aria-atomic="true">Complete results will appear here...</output>
             </div>
         </div>
 
@@ -415,11 +418,11 @@ IBAN: FI21 1234 5600 0007 85</textarea>
                     const container = document.getElementById('defaultPatterns');
                     container.innerHTML = Object.entries(result.patterns)
                         .map(([pattern, replacement]) =>
-                            `<div class="pattern-item">
+                            `<span class="pattern-item">
                                 <code>${escapeHtml(pattern)}</code>
                                 <span class="arrow">→</span>
                                 <code>${escapeHtml(replacement)}</code>
-                            </div>`
+                            </span>`
                         ).join('');
                 }
             } catch (error) {

@@ -66,9 +66,10 @@ final class RegexMaskingStrategyTest extends TestCase
         $this->expectException(InvalidRegexPatternException::class);
         $this->expectExceptionMessageIsOrContains('catastrophic backtracking');
 
-        new RegexMaskingStrategy([
+        $strategy = new RegexMaskingStrategy([
             TestConstants::PATTERN_REDOS_VULNERABLE => MaskConstants::MASK_GENERIC,
         ]);
+        $this->assertInstanceOf(RegexMaskingStrategy::class, $strategy);
     }
 
     #[Test]

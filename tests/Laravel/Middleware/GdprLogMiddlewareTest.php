@@ -15,6 +15,7 @@ use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\Laravel\Middleware\GdprLogMiddleware;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tests\Laravel\ArrayConfig;
 use Tests\Laravel\SpyLogManager;
@@ -208,6 +209,27 @@ final class GdprLogMiddlewareTest extends TestCase
         $logged = $this->loggedContext($request, new Response($body, 404));
 
         $this->assertSame(str_repeat('x', 999) . '...', $logged['response']['body']);
+    }
+
+    /**
+     * The level decides whether a failed request is noticed, so the limits are tested exactly.
+     */
+    #[TestWith([399, 'info'])]
+    #[TestWith([400, 'warning'])]
+    #[TestWith([499, 'warning'])]
+    #[TestWith([500, 'error'])]
+    public function testTheStatusCodeDecidesTheLogLevel(int $status, string $level): void
+    {
+        $log = new SpyLogManager();
+        Log::swap($log);
+        Config::swap(new ArrayConfig([]));
+
+        (new GdprLogMiddleware($this->processor))->handle(
+            Request::create('http://app.test/'),
+            static fn(): Response => new Response('', $status)
+        );
+
+        $this->assertSame($level, $log->records[1]['level']);
     }
 
     public function testMiddlewareCanBeInstantiated(): void

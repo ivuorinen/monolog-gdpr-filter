@@ -81,11 +81,7 @@ final class MaskingBypassRegressionTest extends TestCase
         $depthReached = [];
         $processor = new GdprProcessor(
             patterns: [],
-            auditLogger: function (
-                string $path,
-                mixed $original,
-                mixed $masked
-            ) use (&$depthReached): void {
+            auditLogger: function (string $path, mixed $original) use (&$depthReached): void {
                 if ($path === 'max_depth_reached') {
                     $depthReached[] = $original;
                 }
