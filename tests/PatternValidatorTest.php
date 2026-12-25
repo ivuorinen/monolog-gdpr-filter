@@ -117,7 +117,9 @@ class PatternValidatorTest extends TestCase
         $validator = new PatternValidator();
 
         $this->expectException(InvalidRegexPatternException::class);
-        $this->expectExceptionMessageIsOrContains('Pattern failed validation or is potentially unsafe');
+        $this->expectExceptionMessageIsOrContains(
+            'Pattern failed validation or is potentially unsafe'
+        );
 
         $validator->validateAllPatterns(['invalid_pattern' => 'mask']);
     }

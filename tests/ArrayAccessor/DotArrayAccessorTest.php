@@ -48,7 +48,10 @@ final class DotArrayAccessorTest extends TestCase
             ],
         ]);
 
-        $this->assertSame(TestConstants::EMAIL_TEST, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_TEST,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
         $this->assertSame(25, $accessor->get('user.age'));
     }
 
@@ -67,7 +70,10 @@ final class DotArrayAccessorTest extends TestCase
         $accessor->set(TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_NEW);
 
         $this->assertTrue($accessor->has(TestConstants::FIELD_USER_EMAIL));
-        $this->assertSame(TestConstants::EMAIL_NEW, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_NEW,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
     }
 
     public function testSetOverwritesExistingPath(): void
@@ -78,7 +84,10 @@ final class DotArrayAccessorTest extends TestCase
 
         $accessor->set(TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_NEW);
 
-        $this->assertSame(TestConstants::EMAIL_NEW, $accessor->get(TestConstants::FIELD_USER_EMAIL));
+        $this->assertSame(
+            TestConstants::EMAIL_NEW,
+            $accessor->get(TestConstants::FIELD_USER_EMAIL)
+        );
     }
 
     public function testDeleteRemovesPath(): void

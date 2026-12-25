@@ -42,7 +42,12 @@ final class StreamingProcessor
      *
      * @param iterable<array{message: string, context: array<string,mixed>}> $records
      *
-     * @psalm-return \Generator<int, array{message: string, context: array<string, mixed>}, mixed, void>
+     * @psalm-return \Generator<
+     *     int,
+     *     array{message: string, context: array<string, mixed>},
+     *     mixed,
+     *     void
+     * >
      */
     public function processStream(iterable $records): \Generator
     {
@@ -76,7 +81,12 @@ final class StreamingProcessor
      * @param string $filePath Path to the log file
      * @param callable(string):array{message: string, context: array<string,mixed>} $lineParser
      *
-     * @psalm-return \Generator<int, array{message: string, context: array<string, mixed>}, mixed, void>
+     * @psalm-return \Generator<
+     *     int,
+     *     array{message: string, context: array<string, mixed>},
+     *     mixed,
+     *     void
+     * >
      */
     public function processFile(string $filePath, callable $lineParser): \Generator
     {
@@ -192,7 +202,12 @@ final class StreamingProcessor
      *
      * @param list<array{message: string, context: array<string,mixed>, ...<string, mixed>}> $chunk
      *
-     * @psalm-return \Generator<int, array{message: string, context: array<string, mixed>}, mixed, void>
+     * @psalm-return \Generator<
+     *     int,
+     *     array{message: string, context: array<string, mixed>},
+     *     mixed,
+     *     void
+     * >
      */
     private function processChunk(array $chunk): \Generator
     {
@@ -251,7 +266,11 @@ final class StreamingProcessor
      *
      * @return array<string, int>
      *
-     * @psalm-return array{processed: non-negative-int, masked: non-negative-int, errors: non-negative-int}
+     * @psalm-return array{
+     *     processed: non-negative-int,
+     *     masked: non-negative-int,
+     *     errors: non-negative-int
+     * }
      */
     public function getStatistics(iterable $records): array
     {

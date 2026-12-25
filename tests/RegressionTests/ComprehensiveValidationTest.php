@@ -162,9 +162,12 @@ class ComprehensiveValidationTest extends TestCase
         $sensitiveScenarios = [
             'database_credentials' => 'Database error: connection failed host=secret-db.com ' .
                 'user=admin password=secret123',
-            'api_keys' => 'API authentication failed: api_key=sk_live_1234567890abcdef token=bearer_secret_token',
-            'file_paths' => 'Configuration error: cannot read /var/www/secret-app/config/database.php',
-            'connection_strings' => 'Redis connection failed: redis://user:pass@internal-cache:6379',
+            'api_keys' => 'API authentication failed: api_key=sk_live_1234567890abcdef ' .
+                'token=bearer_secret_token',
+            'file_paths' =>
+                'Configuration error: cannot read /var/www/secret-app/config/database.php',
+            'connection_strings' =>
+                'Redis connection failed: redis://user:pass@internal-cache:6379',
             'jwt_secrets' => 'JWT validation failed: secret_key=super_secret_jwt_signing_key_2024',
         ];
 
@@ -209,7 +212,10 @@ class ComprehensiveValidationTest extends TestCase
             $this->assertInstanceOf(LogRecord::class, $result);
 
             // Find the error log entry
-            $errorLogs = array_filter($this->auditLog, fn(array $log): bool => $log['path'] === 'conditional_error');
+            $errorLogs = array_filter(
+                $this->auditLog,
+                fn(array $log): bool => $log['path'] === 'conditional_error'
+            );
             $this->assertNotEmpty(
                 $errorLogs,
                 'Error should be logged for scenario: ' . $scenario
@@ -309,7 +315,11 @@ class ComprehensiveValidationTest extends TestCase
             } catch (GdprProcessorException $e) {
                 // Extreme values may raise a controlled library exception; anything else
                 // is unexpected and propagates so the test fails.
-                $this->assertNotSame('', $e->getMessage(), 'Controlled failure must explain itself');
+                $this->assertNotSame(
+                    '',
+                    $e->getMessage(),
+                    'Controlled failure must explain itself'
+                );
             }
         }
     }
@@ -358,7 +368,8 @@ class ComprehensiveValidationTest extends TestCase
                 'string' => MaskConstants::MASK_STRING,
             ],
             conditionalRules: [
-                'high_level_only' => fn(LogRecord $record): bool => $record->level->value >= Level::Warning->value,
+                'high_level_only' => fn(LogRecord $record): bool =>
+                    $record->level->value >= Level::Warning->value,
             ]
         );
 
@@ -367,7 +378,8 @@ class ComprehensiveValidationTest extends TestCase
             datetime: new DateTimeImmutable(),
             channel: TestConstants::CHANNEL_APPLICATION,
             level: Level::Error,
-            message: 'Payment failed for user john.doe@example.com with card 4532-1234-5678-9012 and SSN 123-45-6789',
+            message: 'Payment failed for user john.doe@example.com '
+                . 'with card 4532-1234-5678-9012 and SSN 123-45-6789',
             context: [
                 'user' => [
                     'id' => 12345,

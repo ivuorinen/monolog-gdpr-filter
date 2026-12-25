@@ -105,7 +105,8 @@ final class TestConstants
 
     // Template Messages
     public const string TEMPLATE_ENV_VALUE_RESULT = "Environment value '%s' should result in ";
-    public const string TEMPLATE_ENV_VALUE_RESULT_FULL = "Environment value '%s' should result in %s";
+    public const string TEMPLATE_ENV_VALUE_RESULT_FULL =
+        "Environment value '%s' should result in %s";
 
     // Channels
     public const string CHANNEL_TEST = 'test';
@@ -126,7 +127,8 @@ final class TestConstants
     public const string PATTERN_TEST = '/test/';
     public const string PATTERN_DIGITS = '/\d+/';
     public const string PATTERN_SECRET = '/secret/';
-    public const string PATTERN_EMAIL_FULL = '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/';
+    public const string PATTERN_EMAIL_FULL =
+        '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/';
     public const string PATTERN_RECURSIVE = '/(?R)/';
     public const string PATTERN_NAMED_RECURSION = '/(?P>name)/';
     public const string PATTERN_SSN_FORMAT = '/\d{3}-\d{2}-\d{4}/';

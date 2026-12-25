@@ -125,7 +125,8 @@ final class DefaultPatterns
             // IPv6 address (specific pattern with colons)
             '/\b[0-9a-fA-F]{1,4}:[0-9a-fA-F:]{7,35}\b/' => '***IPv6***',
             // IPv4 address (dotted decimal notation)
-            '/\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/' => '***IPv4***',
+            '/\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/' =>
+                '***IPv4***',
 
             // Vehicle Registration Numbers (more specific patterns)
             // US License plates (specific formats: ABC-1234, ABC1234)

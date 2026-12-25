@@ -62,7 +62,8 @@ final class SerializedDataProcessorTest extends TestCase
     {
         $processor = $this->createProcessor();
 
-        $message = 'Data: {"id":123,"' . TestConstants::CONTEXT_EMAIL . '":"' . TestConstants::EMAIL_TEST . '"}';
+        $message = 'Data: {"id":123,"' . TestConstants::CONTEXT_EMAIL . '":"'
+            . TestConstants::EMAIL_TEST . '"}';
         $result = $processor->process($message);
 
         // Should still be valid JSON in the message
@@ -185,12 +186,18 @@ PRINT_R;
     {
         $logs = [];
         $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$logs): void {
-            $logs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+            $logs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor($auditLogger);
 
-        $processor->process('{"' . TestConstants::CONTEXT_EMAIL . '":"' . TestConstants::EMAIL_TEST . '"}');
+        $processor->process(
+            '{"' . TestConstants::CONTEXT_EMAIL . '":"' . TestConstants::EMAIL_TEST . '"}'
+        );
 
         $this->assertNotEmpty($logs);
         $this->assertStringContainsString('json', $logs[0]['path']);
@@ -206,7 +213,9 @@ PRINT_R;
         $processor = $this->createProcessor();
         $processor->setAuditLogger($auditLogger);
 
-        $processor->process('{"' . TestConstants::CONTEXT_EMAIL . '":"' . TestConstants::EMAIL_TEST . '"}');
+        $processor->process(
+            '{"' . TestConstants::CONTEXT_EMAIL . '":"' . TestConstants::EMAIL_TEST . '"}'
+        );
 
         $this->assertNotEmpty($logs);
     }

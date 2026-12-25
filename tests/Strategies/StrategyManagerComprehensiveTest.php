@@ -234,7 +234,11 @@ final class StrategyManagerComprehensiveTest extends TestCase
         $manager = new StrategyManager([$strategy]);
         $record = $this->createLogRecord('Test');
 
-        $result = $manager->hasApplicableStrategy(TestConstants::MESSAGE_SECRET_DATA, 'field', $record);
+        $result = $manager->hasApplicableStrategy(
+            TestConstants::MESSAGE_SECRET_DATA,
+            'field',
+            $record
+        );
 
         $this->assertTrue($result);
     }

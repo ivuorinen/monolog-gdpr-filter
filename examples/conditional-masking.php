@@ -84,7 +84,9 @@ $contextBasedProcessor = new GdprProcessor(
     100,
     [],
     [
-        'gdpr_consent_required' => ConditionalRuleFactory::createContextFieldRule('user.gdpr_consent')
+        'gdpr_consent_required' => ConditionalRuleFactory::createContextFieldRule(
+            'user.gdpr_consent'
+        )
     ]
 );
 

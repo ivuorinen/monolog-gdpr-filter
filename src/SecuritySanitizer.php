@@ -55,7 +55,8 @@ final class SecuritySanitizer
 
             // File paths (potential information disclosure)
             '/\/[\w\/\.-]*\/(config|secret|private|key)[\w\/\.-]*/i' => '/***/$1/***',
-            '/[a-zA-Z]:\\\\[\w\\\\.-]*\\\\(config|secret|private|key)[\w\\\\.-]*/i' => 'C:\\***\\$1\\***',
+            '/[a-zA-Z]:\\\\[\w\\\\.-]*\\\\(config|secret|private|key)[\w\\\\.-]*/i' =>
+                'C:\\***\\$1\\***',
 
             // Connection strings
             '/redis:\/\/[^@]*@[\w\.-]+:\d+/i' => 'redis://***:***@***:***',
@@ -130,7 +131,8 @@ final class SecuritySanitizer
             $result = preg_replace($pattern, $replacement, $sanitized);
 
             if ($result === null) {
-                return Mask::MASK_REDACTED . ' (sanitization failed: ' . preg_last_error_msg() . ')';
+                return Mask::MASK_REDACTED . ' (sanitization failed: '
+                    . preg_last_error_msg() . ')';
             }
 
             $sanitized = $result;

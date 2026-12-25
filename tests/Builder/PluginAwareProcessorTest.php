@@ -288,7 +288,10 @@ final class PluginAwareProcessorTest extends TestCase
 
         $result = $processor->recursiveMask(['key' => TestConstants::VALUE_TEST]);
 
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $result['key']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $result['key']
+        );
     }
 
     public function testSetAuditLoggerDelegates(): void

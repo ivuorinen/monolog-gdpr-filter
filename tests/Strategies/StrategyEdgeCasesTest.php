@@ -368,8 +368,12 @@ final class StrategyEdgeCasesTest extends TestCase
             TestConstants::PATH_USER_WILDCARD => MaskConstants::MASK_GENERIC,
         ]);
 
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $this->logRecord));
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $this->logRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $this->logRecord)
+        );
     }
 
     #[Test]
@@ -394,7 +398,11 @@ final class StrategyEdgeCasesTest extends TestCase
             ),
         ]);
 
-        $result = $strategy->mask('SSN: 123-45-6789', TestConstants::FIELD_USER_SSN, $this->logRecord);
+        $result = $strategy->mask(
+            'SSN: 123-45-6789',
+            TestConstants::FIELD_USER_SSN,
+            $this->logRecord
+        );
 
         $this->assertSame(TestConstants::EXPECTED_SSN_MASKED, $result);
     }
@@ -441,7 +449,9 @@ final class StrategyEdgeCasesTest extends TestCase
     public function fieldPathStrategyGetConfigurationReturnsAllSettings(): void
     {
         $config = [
-            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS),
+            TestConstants::FIELD_USER_EMAIL => FieldMaskConfig::replace(
+                TestConstants::MASK_EMAIL_BRACKETS
+            ),
         ];
         $strategy = new FieldPathMaskingStrategy($config);
 

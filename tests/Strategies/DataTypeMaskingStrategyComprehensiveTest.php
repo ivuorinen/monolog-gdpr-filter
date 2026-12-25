@@ -146,7 +146,9 @@ final class DataTypeMaskingStrategyComprehensiveTest extends TestCase
 
     public function testMaskWithObjectValueJsonMask(): void
     {
-        $strategy = new DataTypeMaskingStrategy(['object' => '{"' . TestConstants::DATA_MASKED . '":"data"}']);
+        $strategy = new DataTypeMaskingStrategy([
+            'object' => '{"' . TestConstants::DATA_MASKED . '":"data"}',
+        ]);
 
         $record = $this->createLogRecord('Test');
 
@@ -208,7 +210,9 @@ final class DataTypeMaskingStrategyComprehensiveTest extends TestCase
         $this->assertTrue($strategy->shouldApply('test', 'account.name', $record));
 
         // Non-included paths should not apply
-        $this->assertFalse($strategy->shouldApply('test', TestConstants::FIELD_SYSTEM_LOG, $record));
+        $this->assertFalse(
+            $strategy->shouldApply('test', TestConstants::FIELD_SYSTEM_LOG, $record)
+        );
     }
 
     public function testShouldApplyWithExcludePaths(): void
@@ -422,7 +426,10 @@ final class DataTypeMaskingStrategyComprehensiveTest extends TestCase
         $this->assertSame('D', $strategy->mask(3.14, 'f', $record));
         $this->assertTrue($strategy->mask(true, 'f', $record)); // Boolean conversion
         $this->assertSame(['MASKED'], $strategy->mask([], 'f', $record));
-        $this->assertEquals((object)[TestConstants::DATA_MASKED => 'value'], $strategy->mask((object)[], 'f', $record));
+        $this->assertEquals(
+            (object)[TestConstants::DATA_MASKED => 'value'],
+            $strategy->mask((object)[], 'f', $record)
+        );
         $this->assertSame('N', $strategy->mask(null, 'f', $record));
     }
 }

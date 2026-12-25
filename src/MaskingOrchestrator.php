@@ -35,7 +35,7 @@ final class MaskingOrchestrator
     /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback(value): string
+     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
      * @param int $maxDepth Maximum recursion depth for nested structures
      * @param array<string,string> $dataTypeMasks Type-based masking: type => mask pattern
@@ -146,7 +146,10 @@ final class MaskingOrchestrator
         $processedFields = [];
 
         if ($this->fieldPaths !== []) {
-            $processedFields = array_merge($processedFields, $this->contextProcessor->maskFieldPaths($accessor));
+            $processedFields = array_merge(
+                $processedFields,
+                $this->contextProcessor->maskFieldPaths($accessor)
+            );
         }
 
         if ($this->customCallbacks !== []) {

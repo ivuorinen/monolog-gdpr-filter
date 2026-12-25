@@ -255,7 +255,10 @@ final class MaskingPipelineRegressionTest extends TestCase
         }
 
         $this->assertSame(['name' => '[NAME]'], $context);
-        $this->assertSame(2, substr_count($reported, 'GDPR audit logger failed: ' . TestException::class));
+        $this->assertSame(
+            2,
+            substr_count($reported, 'GDPR audit logger failed: ' . TestException::class)
+        );
         $this->assertStringNotContainsString('Jane', $reported);
     }
 

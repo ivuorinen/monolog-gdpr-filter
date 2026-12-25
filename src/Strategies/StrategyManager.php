@@ -180,7 +180,11 @@ class StrategyManager
     {
         return array_any(
             $this->getSortedStrategies(),
-            fn(MaskingStrategyInterface $strategy): bool => $strategy->shouldApply($value, $path, $logRecord)
+            fn(MaskingStrategyInterface $strategy): bool => $strategy->shouldApply(
+                $value,
+                $path,
+                $logRecord
+            )
         );
     }
 
@@ -268,7 +272,9 @@ class StrategyManager
         foreach ($strategies as $strategy) {
             $className = $strategy::class;
             $lastBackslashPos = strrpos($className, '\\');
-            $shortName = $lastBackslashPos !== false ? substr($className, $lastBackslashPos + 1) : $className;
+            $shortName = $lastBackslashPos !== false
+                ? substr($className, $lastBackslashPos + 1)
+                : $className;
 
             // Count by type
             $stats['strategy_types'][$shortName] = ($stats['strategy_types'][$shortName] ?? 0) + 1;

@@ -134,7 +134,10 @@ final class KAnonymizerTest extends TestCase
 
     public function testRegisterStrategy(): void
     {
-        $strategy = new GeneralizationStrategy(fn(mixed $v): string => TestConstants::DATA_MASKED, 'test');
+        $strategy = new GeneralizationStrategy(
+            fn(mixed $v): string => TestConstants::DATA_MASKED,
+            'test'
+        );
 
         $anonymizer = new KAnonymizer();
         $anonymizer->registerStrategy('field', $strategy);
@@ -177,7 +180,11 @@ final class KAnonymizerTest extends TestCase
     {
         $logs = [];
         $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$logs): void {
-            $logs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+            $logs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $anonymizer = new KAnonymizer($auditLogger);

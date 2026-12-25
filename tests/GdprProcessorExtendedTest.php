@@ -172,7 +172,10 @@ final class GdprProcessorExtendedTest extends TestCase
 
         $processor($record);
 
-        $conditionalLogs = array_filter($logs, fn(array $log): bool => $log['path'] === 'conditional_skip');
+        $conditionalLogs = array_filter(
+            $logs,
+            fn(array $log): bool => $log['path'] === 'conditional_skip'
+        );
         $this->assertNotEmpty($conditionalLogs);
     }
 
@@ -205,14 +208,19 @@ final class GdprProcessorExtendedTest extends TestCase
         $this->assertStringNotContainsString(TestConstants::DATA_NUMBER_STRING, $result->message);
 
         // Should log the error
-        $errorLogs = array_filter($logs, fn(array $log): bool => $log['path'] === 'conditional_error');
+        $errorLogs = array_filter(
+            $logs,
+            fn(array $log): bool => $log['path'] === 'conditional_error'
+        );
         $this->assertNotEmpty($errorLogs);
     }
 
     #[Test]
     public function regExpMessageHandlesEmptyString(): void
     {
-        $processor = new GdprProcessor(patterns: [TestConstants::PATTERN_DIGITS => MaskConstants::MASK_GENERIC]);
+        $processor = new GdprProcessor(
+            patterns: [TestConstants::PATTERN_DIGITS => MaskConstants::MASK_GENERIC]
+        );
 
         $result = $processor->regExpMessage('');
 
@@ -261,7 +269,9 @@ final class GdprProcessorExtendedTest extends TestCase
     #[Test]
     public function recursiveMaskHandlesLargeArrays(): void
     {
-        $processor = new GdprProcessor(patterns: [TestConstants::PATTERN_DIGITS => MaskConstants::MASK_GENERIC]);
+        $processor = new GdprProcessor(
+            patterns: [TestConstants::PATTERN_DIGITS => MaskConstants::MASK_GENERIC]
+        );
 
         // Create array larger than chunk size (1000 items)
         $largeArray = [];

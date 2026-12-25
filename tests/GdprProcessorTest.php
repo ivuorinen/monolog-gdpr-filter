@@ -52,7 +52,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(self::MASKED_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            self::MASKED_EMAIL,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testRemoveField(): void
@@ -137,7 +140,11 @@ class GdprProcessorTest extends TestCase
         );
         $processor($record);
         $this->assertNotEmpty($auditCalls);
-        $expected = [TestConstants::FIELD_USER_EMAIL, TestConstants::EMAIL_JOHN_DOE, Mask::MASK_EMAIL];
+        $expected = [
+            TestConstants::FIELD_USER_EMAIL,
+            TestConstants::EMAIL_JOHN_DOE,
+            Mask::MASK_EMAIL,
+        ];
         $this->assertSame($expected, $auditCalls[0]);
     }
 
@@ -207,7 +214,10 @@ class GdprProcessorTest extends TestCase
             extra: []
         );
         $processed = $processor($record);
-        $this->assertSame(self::MASKED_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            self::MASKED_EMAIL,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame(Mask::MASK_HETU, $processed->context['user']['ssn']);
         $this->assertSame(Mask::MASK_CC, $processed->context['user']['card']);
     }
@@ -319,7 +329,11 @@ class GdprProcessorTest extends TestCase
         ];
         $processor = $this->createProcessor($patterns);
         $result = $processor->regExpMessage('foo');
-        $this->assertSame('', $result, 'An empty masking result must not fall back to the original');
+        $this->assertSame(
+            '',
+            $result,
+            'An empty masking result must not fall back to the original'
+        );
     }
 
     public function testRegExpMessageReturnsStringZeroWhenThatIsTheMaskedResult(): void
@@ -335,8 +349,16 @@ class GdprProcessorTest extends TestCase
     public function testCreateRateLimitedAuditLoggerReturnsRateLimitedLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $rateLimitedLogger = GdprProcessor::createRateLimitedAuditLogger($auditLogger, 'testing');
@@ -400,8 +422,16 @@ class GdprProcessorTest extends TestCase
     public function testSetAuditLoggerUpdatesLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -413,7 +443,9 @@ class GdprProcessorTest extends TestCase
         $processor->setAuditLogger($auditLogger);
 
         $record = $this->createLogRecord(
-            context: ['user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE]]
+            context: [
+                'user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE],
+            ]
         );
         $processor($record);
 
@@ -423,8 +455,16 @@ class GdprProcessorTest extends TestCase
     public function testSetAuditLoggerToNull(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = $this->createProcessor(
@@ -438,7 +478,9 @@ class GdprProcessorTest extends TestCase
         $processor->setAuditLogger(null);
 
         $record = $this->createLogRecord(
-            context: ['user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE]]
+            context: [
+                'user' => [TestConstants::CONTEXT_PASSWORD => TestConstants::CREDENTIAL_VALUE],
+            ]
         );
         $processor($record);
 

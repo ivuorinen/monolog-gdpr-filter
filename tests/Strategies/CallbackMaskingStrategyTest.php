@@ -40,7 +40,11 @@ final class CallbackMaskingStrategyTest extends TestCase
         $strategy = new CallbackMaskingStrategy(TestConstants::FIELD_USER_EMAIL, $callback);
         $record = $this->createLogRecord();
 
-        $result = $strategy->mask(TestConstants::EMAIL_JOHN, TestConstants::FIELD_USER_EMAIL, $record);
+        $result = $strategy->mask(
+            TestConstants::EMAIL_JOHN,
+            TestConstants::FIELD_USER_EMAIL,
+            $record
+        );
 
         $this->assertSame(TestConstants::MASK_MASKED_BRACKETS, $result);
     }
@@ -80,8 +84,12 @@ final class CallbackMaskingStrategyTest extends TestCase
         );
         $record = $this->createLogRecord();
 
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record));
-        $this->assertFalse($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $record));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $record)
+        );
         $this->assertFalse($strategy->shouldApply('value', 'user.email.work', $record));
     }
 
@@ -95,7 +103,9 @@ final class CallbackMaskingStrategyTest extends TestCase
         );
         $record = $this->createLogRecord();
 
-        $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record));
+        $this->assertTrue(
+            $strategy->shouldApply('value', TestConstants::FIELD_USER_EMAIL, $record)
+        );
         $this->assertTrue($strategy->shouldApply('value', TestConstants::FIELD_USER_NAME, $record));
         $this->assertFalse($strategy->shouldApply('value', 'admin.email', $record));
     }
@@ -194,7 +204,11 @@ final class CallbackMaskingStrategyTest extends TestCase
         $strategy = CallbackMaskingStrategy::partial(TestConstants::FIELD_USER_EMAIL, 2, 4);
         $record = $this->createLogRecord();
 
-        $result = $strategy->mask(TestConstants::EMAIL_JOHN, TestConstants::FIELD_USER_EMAIL, $record);
+        $result = $strategy->mask(
+            TestConstants::EMAIL_JOHN,
+            TestConstants::FIELD_USER_EMAIL,
+            $record
+        );
 
         $this->assertStringStartsWith('jo', $result);
         $this->assertStringEndsWith('.com', $result);

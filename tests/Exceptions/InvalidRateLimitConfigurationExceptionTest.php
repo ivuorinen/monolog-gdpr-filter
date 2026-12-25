@@ -24,7 +24,10 @@ class InvalidRateLimitConfigurationExceptionTest extends TestCase
         $exception = InvalidRateLimitConfigurationException::invalidMaxRequests(0);
 
         $this->assertInstanceOf(InvalidRateLimitConfigurationException::class, $exception);
-        $this->assertStringContainsString('Maximum requests must be a positive integer', $exception->getMessage());
+        $this->assertStringContainsString(
+            'Maximum requests must be a positive integer',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('max_requests', $exception->getMessage());
     }
 
@@ -34,7 +37,10 @@ class InvalidRateLimitConfigurationExceptionTest extends TestCase
         $exception = InvalidRateLimitConfigurationException::invalidTimeWindow(-5);
 
         $this->assertInstanceOf(InvalidRateLimitConfigurationException::class, $exception);
-        $this->assertStringContainsString('Time window must be a positive integer', $exception->getMessage());
+        $this->assertStringContainsString(
+            'Time window must be a positive integer',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('time_window', $exception->getMessage());
     }
 

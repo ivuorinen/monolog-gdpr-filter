@@ -24,7 +24,11 @@ final class ContextProcessorTest extends TestCase
 {
     public function testMaskFieldPathsWithRegexMask(): void
     {
-        $regexProcessor = fn(string $val): string => str_replace('test', MaskConstants::MASK_GENERIC, $val);
+        $regexProcessor = fn(string $val): string => str_replace(
+            'test',
+            MaskConstants::MASK_GENERIC,
+            $val
+        );
         $emailConfig = FieldMaskConfig::regexMask(
             TestConstants::PATTERN_TEST,
             MaskConstants::MASK_GENERIC
@@ -36,7 +40,9 @@ final class ContextProcessorTest extends TestCase
             $regexProcessor
         );
 
-        $accessor = new DotArrayAccessor([TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST]);
+        $accessor = new DotArrayAccessor([
+            TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST,
+        ]);
         $processed = $processor->maskFieldPaths($accessor);
 
         $this->assertSame([TestConstants::CONTEXT_EMAIL], $processed);
@@ -65,7 +71,11 @@ final class ContextProcessorTest extends TestCase
     {
         $regexProcessor = fn(string $val): string => $val;
         $processor = new ContextProcessor(
-            [TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS)],
+            [
+                TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::replace(
+                    TestConstants::MASK_REDACTED_BRACKETS
+                ),
+            ],
             [],
             null,
             $regexProcessor
@@ -75,7 +85,10 @@ final class ContextProcessorTest extends TestCase
         $processed = $processor->maskFieldPaths($accessor);
 
         $this->assertSame([TestConstants::CONTEXT_PASSWORD], $processed);
-        $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $accessor->get(TestConstants::CONTEXT_PASSWORD));
+        $this->assertSame(
+            TestConstants::MASK_REDACTED_BRACKETS,
+            $accessor->get(TestConstants::CONTEXT_PASSWORD)
+        );
     }
 
     public function testMaskFieldPathsSkipsNonExistentPaths(): void
@@ -98,8 +111,16 @@ final class ContextProcessorTest extends TestCase
     public function testMaskFieldPathsWithAuditLogger(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -122,8 +143,16 @@ final class ContextProcessorTest extends TestCase
     public function testMaskFieldPathsWithRemoveLogsAudit(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -182,8 +211,16 @@ final class ContextProcessorTest extends TestCase
     public function testProcessCustomCallbacksWithException(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -212,8 +249,16 @@ final class ContextProcessorTest extends TestCase
     public function testProcessCustomCallbacksWithAuditLog(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -296,8 +341,16 @@ final class ContextProcessorTest extends TestCase
     public function testLogAuditDoesNothingWhenValuesUnchanged(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;
@@ -310,8 +363,16 @@ final class ContextProcessorTest extends TestCase
     public function testProcessCustomCallbacksDoesNotLogWhenValueUnchanged(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $regexProcessor = fn(string $val): string => $val;

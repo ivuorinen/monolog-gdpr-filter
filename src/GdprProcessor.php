@@ -27,7 +27,7 @@ class GdprProcessor implements ProcessorInterface
     /**
      * @param array<string,string> $patterns Regex pattern => replacement
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
-     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback(value): string
+     * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Opt. audit logger callback:
      *                                   fn(string $path, mixed $original, mixed $masked)
      * @param int $maxDepth Maximum recursion depth for nested structures (default: 100)
@@ -118,8 +118,12 @@ class GdprProcessor implements ProcessorInterface
      * Create a simple audit logger that logs to an array (useful for testing).
      *
      * @param array<array-key, mixed> $logStorage Reference to array for storing logs
-     * @psalm-param array<array{path: string, original: mixed, masked: mixed, timestamp?: int}> $logStorage
-     * @psalm-param-out array<array{path: string, original: mixed, masked: mixed, timestamp?: int}> $logStorage
+     * @psalm-param array<array{
+     *     path: string, original: mixed, masked: mixed, timestamp?: int
+     * }> $logStorage
+     * @psalm-param-out array<array{
+     *     path: string, original: mixed, masked: mixed, timestamp?: int
+     * }> $logStorage
      * @phpstan-param-out array<array-key, mixed> $logStorage
      * @param bool $rateLimited Whether to apply rate limiting (default: false for testing)
      *
@@ -129,7 +133,11 @@ class GdprProcessor implements ProcessorInterface
         array &$logStorage,
         bool $rateLimited = false
     ): Closure|RateLimitedAuditLogger {
-        $logger = static function (string $path, mixed $original, mixed $masked) use (&$logStorage): void {
+        $logger = static function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$logStorage): void {
             $logStorage[] = [
                 'path' => $path,
                 'original' => $original,
@@ -269,7 +277,7 @@ class GdprProcessor implements ProcessorInterface
      *
      * @param array<string, string> $patterns Array of regex pattern => replacement
      *
-     * @throws \Ivuorinen\MonologGdprFilter\Exceptions\PatternValidationException When patterns are invalid
+     * @throws PatternValidationException When patterns are invalid
      */
     public static function validatePatternsArray(array $patterns): void
     {

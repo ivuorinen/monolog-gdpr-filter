@@ -213,7 +213,9 @@ final class RegexMaskingStrategyComprehensiveTest extends TestCase
         $this->assertTrue($shouldApply);
 
         // Should not apply to non-included path
-        $this->assertFalse($strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'other.field', $record));
+        $this->assertFalse(
+            $strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'other.field', $record)
+        );
     }
 
     public function testShouldApplyWithExcludePathsMatching(): void
@@ -226,10 +228,14 @@ final class RegexMaskingStrategyComprehensiveTest extends TestCase
         $record = $this->createLogRecord('Test');
 
         // Should not apply to excluded path
-        $this->assertFalse($strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'public.field', $record));
+        $this->assertFalse(
+            $strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'public.field', $record)
+        );
 
         // Should apply to non-excluded path with matching pattern
-        $this->assertTrue($strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'private.field', $record));
+        $this->assertTrue(
+            $strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'private.field', $record)
+        );
     }
 
     public function testShouldApplyWithIncludeAndExcludePaths(): void
@@ -367,13 +373,17 @@ final class RegexMaskingStrategyComprehensiveTest extends TestCase
         $record = $this->createLogRecord('Test');
 
         // Test first pattern match
-        $this->assertTrue($strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'field', $record));
+        $this->assertTrue(
+            $strategy->shouldApply(TestConstants::MESSAGE_SECRET_DATA, 'field', $record)
+        );
 
         // Test second pattern match
         $this->assertTrue($strategy->shouldApply('password here', 'field', $record));
 
         // Test third pattern match
-        $this->assertTrue($strategy->shouldApply('SSN: ' . TestConstants::SSN_US, 'field', $record));
+        $this->assertTrue(
+            $strategy->shouldApply('SSN: ' . TestConstants::SSN_US, 'field', $record)
+        );
 
         // Test no match
         $this->assertFalse($strategy->shouldApply('public info', 'field', $record));

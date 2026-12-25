@@ -75,7 +75,9 @@ final class StrategyManagerEnhancedTest extends TestCase
         $manager = new StrategyManager();
 
         // Add strategy that doesn't apply to this value
-        $regex = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $regex = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
         $manager->addStrategy($regex);
 
         $logRecord = $this->createLogRecord();
@@ -100,11 +102,13 @@ final class StrategyManagerEnhancedTest extends TestCase
         // Add strategies with edge priority values across all priority ranges
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 0));   // Lowest
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 19));  // High edge
-        $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 20));  // Medium-high boundary
+        // Medium-high boundary
+        $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 20));
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 39));  // Medium-high edge
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 40));  // Medium boundary
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 59));  // Medium edge
-        $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 60));  // Medium-low boundary
+        // Medium-low boundary
+        $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 60));
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 79));  // Medium-low edge
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 80));  // Low boundary
         $manager->addStrategy(new RegexMaskingStrategy($patterns, [], [], 89));  // Low edge
@@ -145,13 +149,19 @@ final class StrategyManagerEnhancedTest extends TestCase
         $manager = new StrategyManager();
 
         // Add strategy that doesn't apply
-        $regex = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $regex = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
         $manager->addStrategy($regex);
 
         $logRecord = $this->createLogRecord();
 
         // Value doesn't match any pattern
-        $result = $manager->maskValue(TestConstants::DATA_PUBLIC, TestConstants::FIELD_MESSAGE, $logRecord);
+        $result = $manager->maskValue(
+            TestConstants::DATA_PUBLIC,
+            TestConstants::FIELD_MESSAGE,
+            $logRecord
+        );
 
         $this->assertEquals(TestConstants::DATA_PUBLIC, $result);
     }
@@ -160,8 +170,12 @@ final class StrategyManagerEnhancedTest extends TestCase
     {
         $manager = new StrategyManager();
 
-        $manager->addStrategy(new RegexMaskingStrategy([TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]));
-        $manager->addStrategy(new DataTypeMaskingStrategy(['string' => MaskConstants::MASK_GENERIC]));
+        $manager->addStrategy(
+            new RegexMaskingStrategy([TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC])
+        );
+        $manager->addStrategy(
+            new DataTypeMaskingStrategy(['string' => MaskConstants::MASK_GENERIC])
+        );
         $manager->addStrategy(new FieldPathMaskingStrategy(['field' => FieldMaskConfig::remove()]));
 
         $stats = $manager->getStatistics();

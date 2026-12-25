@@ -77,7 +77,10 @@ final readonly class FieldMaskConfig
 
         // Validate regex pattern syntax
         if (!self::isValidRegexPattern($pattern)) {
-            throw InvalidRegexPatternException::forPattern($pattern, 'Invalid regex pattern syntax');
+            throw InvalidRegexPatternException::forPattern(
+                $pattern,
+                'Invalid regex pattern syntax'
+            );
         }
 
         PatternValidator::reportExponentialPattern($pattern);
@@ -212,7 +215,11 @@ final readonly class FieldMaskConfig
             if ($isValid && preg_match('/^(.)(.*?)\1[gimuxXs]*$/', $pattern, $matches)) {
                 $patternContent = $matches[2];
                 // Reject patterns that are empty or only whitespace-based
-                if ($patternContent === '' || trim($patternContent) === '' || $patternContent === '\s*') {
+                if (
+                    $patternContent === ''
+                    || trim($patternContent) === ''
+                    || $patternContent === '\s*'
+                ) {
                     $isValid = false;
                 }
             }

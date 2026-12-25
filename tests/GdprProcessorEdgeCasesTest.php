@@ -23,7 +23,11 @@ final class GdprProcessorEdgeCasesTest extends TestCase
         );
 
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
             $auditLog[] = [
                 'path' => $path,
                 'original' => $original,
@@ -35,7 +39,10 @@ final class GdprProcessorEdgeCasesTest extends TestCase
         $processor->setAuditLogger($auditLogger);
 
         // Process a record with field path masking to trigger child processors
-        $record = $this->createLogRecord(TestConstants::MESSAGE_TEST_LOWERCASE, ['field' => 'value']);
+        $record = $this->createLogRecord(
+            TestConstants::MESSAGE_TEST_LOWERCASE,
+            ['field' => 'value']
+        );
         $processor($record);
 
         // Audit log should have entries from child processors
@@ -45,7 +52,11 @@ final class GdprProcessorEdgeCasesTest extends TestCase
     public function testMaskMessageWithPregReplaceNullLogsError(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
             $auditLog[] = [
                 'path' => $path,
                 'original' => $original,
@@ -105,7 +116,11 @@ final class GdprProcessorEdgeCasesTest extends TestCase
     public function testMaskMessageWithErrorThrowingPattern(): void
     {
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
             $auditLog[] = [
                 'path' => $path,
                 'original' => $original,

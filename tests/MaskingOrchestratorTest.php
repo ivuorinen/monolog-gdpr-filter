@@ -36,17 +36,27 @@ final class MaskingOrchestratorTest extends TestCase
             [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]
         );
 
-        $result = $orchestrator->process(TestConstants::FIELD_MESSAGE, ['key' => TestConstants::VALUE_TEST]);
+        $result = $orchestrator->process(
+            TestConstants::FIELD_MESSAGE,
+            ['key' => TestConstants::VALUE_TEST]
+        );
 
         $this->assertSame(TestConstants::FIELD_MESSAGE, $result[TestConstants::FIELD_MESSAGE]);
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $result['context']['key']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $result['context']['key']
+        );
     }
 
     public function testProcessMasksFieldPaths(): void
     {
         $orchestrator = new MaskingOrchestrator(
             [],
-            [TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS)]
+            [
+                TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(
+                    TestConstants::MASK_EMAIL_BRACKETS
+                ),
+            ]
         );
 
         $result = $orchestrator->process(
@@ -54,7 +64,10 @@ final class MaskingOrchestratorTest extends TestCase
             [TestConstants::CONTEXT_EMAIL => TestConstants::EMAIL_TEST]
         );
 
-        $this->assertSame(TestConstants::MASK_EMAIL_BRACKETS, $result['context'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            TestConstants::MASK_EMAIL_BRACKETS,
+            $result['context'][TestConstants::CONTEXT_EMAIL]
+        );
     }
 
     public function testProcessExecutesCustomCallbacks(): void
@@ -78,7 +91,10 @@ final class MaskingOrchestratorTest extends TestCase
 
         $result = $orchestrator->processContext(['key' => TestConstants::VALUE_TEST]);
 
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $result['key']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $result['key']
+        );
     }
 
     public function testRegExpMessageMasksPatterns(): void
@@ -94,7 +110,9 @@ final class MaskingOrchestratorTest extends TestCase
 
     public function testRegExpMessagePreservesEmptyString(): void
     {
-        $orchestrator = new MaskingOrchestrator([TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]);
+        $orchestrator = new MaskingOrchestrator([
+            TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC,
+        ]);
 
         $result = $orchestrator->regExpMessage('');
 
@@ -107,10 +125,15 @@ final class MaskingOrchestratorTest extends TestCase
             [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]
         );
 
-        $result = $orchestrator->recursiveMask(['level1' => ['level2' => TestConstants::VALUE_TEST]]);
+        $result = $orchestrator->recursiveMask([
+            'level1' => ['level2' => TestConstants::VALUE_TEST],
+        ]);
 
         $this->assertIsArray($result);
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $result['level1']['level2']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $result['level1']['level2']
+        );
     }
 
     public function testRecursiveMaskMasksString(): void
@@ -135,7 +158,11 @@ final class MaskingOrchestratorTest extends TestCase
     {
         $logs = [];
         $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$logs): void {
-            $logs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+            $logs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $orchestrator = new MaskingOrchestrator(
@@ -154,7 +181,11 @@ final class MaskingOrchestratorTest extends TestCase
     {
         $orchestrator = new MaskingOrchestrator(
             [TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC],
-            [TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS)],
+            [
+                TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(
+                    TestConstants::MASK_EMAIL_BRACKETS
+                ),
+            ],
             ['name' => fn(mixed $val): string => strtoupper((string) $val)]
         );
 
@@ -167,8 +198,14 @@ final class MaskingOrchestratorTest extends TestCase
             ]
         );
 
-        $this->assertSame('Hello ' . MaskConstants::MASK_GENERIC, $result[TestConstants::FIELD_MESSAGE]);
-        $this->assertSame(TestConstants::MASK_EMAIL_BRACKETS, $result['context'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            'Hello ' . MaskConstants::MASK_GENERIC,
+            $result[TestConstants::FIELD_MESSAGE]
+        );
+        $this->assertSame(
+            TestConstants::MASK_EMAIL_BRACKETS,
+            $result['context'][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame('JOHN', $result['context']['name']);
     }
 

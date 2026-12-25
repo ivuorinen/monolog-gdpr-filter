@@ -35,8 +35,8 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
                  *
                  * @psalm-return array{type: string, replacement: null|string}|string
                  */
-                fn(FieldMaskConfig|string $config): array|string => $config instanceof FieldMaskConfig
-                    ? $config->toArray() : $config,
+                fn(FieldMaskConfig|string $config): array|string =>
+                    $config instanceof FieldMaskConfig ? $config->toArray() : $config,
                 $fieldConfigs
             ),
         ]);
@@ -183,8 +183,11 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
      *
      * @throws MaskingOperationFailedException
      */
-    private function applyFieldConfig(mixed $value, FieldMaskConfig|string $config, string $path): mixed
-    {
+    private function applyFieldConfig(
+        mixed $value,
+        FieldMaskConfig|string $config,
+        string $path
+    ): mixed {
         // Simple string replacement
         if (is_string($config)) {
             return $config;
@@ -204,8 +207,11 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
      *
      * @throws MaskingOperationFailedException
      */
-    private function applyFieldMaskConfig(mixed $value, FieldMaskConfig $config, string $path): mixed
-    {
+    private function applyFieldMaskConfig(
+        mixed $value,
+        FieldMaskConfig $config,
+        string $path
+    ): mixed {
         // Handle removal
         if ($config->shouldRemove()) {
             return null; // This will be handled by the processor to remove the field

@@ -128,9 +128,15 @@ final class FieldPathMaskingStrategyTest extends TestCase
     #[Test]
     public function maskAppliesRemovalConfig(): void
     {
-        $strategy = new FieldPathMaskingStrategy([TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove()]);
+        $strategy = new FieldPathMaskingStrategy([
+            TestConstants::FIELD_USER_PASSWORD => FieldMaskConfig::remove(),
+        ]);
 
-        $result = $strategy->mask('secretpass', TestConstants::FIELD_USER_PASSWORD, $this->logRecord);
+        $result = $strategy->mask(
+            'secretpass',
+            TestConstants::FIELD_USER_PASSWORD,
+            $this->logRecord
+        );
 
         $this->assertNull($result);
     }
@@ -144,7 +150,11 @@ final class FieldPathMaskingStrategyTest extends TestCase
         );
         $strategy = new FieldPathMaskingStrategy([TestConstants::FIELD_USER_SSN => $ssnConfig]);
 
-        $result = $strategy->mask(TestConstants::SSN_US, TestConstants::FIELD_USER_SSN, $this->logRecord);
+        $result = $strategy->mask(
+            TestConstants::SSN_US,
+            TestConstants::FIELD_USER_SSN,
+            $this->logRecord
+        );
 
         $this->assertSame(TestConstants::MASK_SSN_PATTERN, $result);
     }
@@ -153,10 +163,16 @@ final class FieldPathMaskingStrategyTest extends TestCase
     public function maskAppliesStaticReplacementFromConfig(): void
     {
         $strategy = new FieldPathMaskingStrategy([
-            TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS),
+            TestConstants::FIELD_USER_NAME => FieldMaskConfig::replace(
+                TestConstants::MASK_REDACTED_BRACKETS
+            ),
         ]);
 
-        $result = $strategy->mask(TestConstants::NAME_FULL, TestConstants::FIELD_USER_NAME, $this->logRecord);
+        $result = $strategy->mask(
+            TestConstants::NAME_FULL,
+            TestConstants::FIELD_USER_NAME,
+            $this->logRecord
+        );
 
         $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $result);
     }

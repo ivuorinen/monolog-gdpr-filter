@@ -64,7 +64,8 @@ jobs:
         run: |
           set -o pipefail
           # The format is explicit, because Psalm writes annotations instead when it runs in CI
-          ./vendor/bin/psalm --show-info=true --no-progress --output-format=console | tee psalm-report.txt
+          ./vendor/bin/psalm --show-info=true --no-progress --output-format=console \
+            | tee psalm-report.txt
           if grep -q '^INFO:' psalm-report.txt; then
             echo "::error::Psalm reported INFO-level issues; the project policy is zero."
             grep '^INFO:' psalm-report.txt

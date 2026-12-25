@@ -232,8 +232,10 @@ final class JsonMasker
      *
      * @return false|string The encoded JSON string or false on failure.
      */
-    public function encodePreservingEmptyObjects(array|string $data, string $originalJson): string|false
-    {
+    public function encodePreservingEmptyObjects(
+        array|string $data,
+        string $originalJson
+    ): string|false {
         // Handle simple empty cases first
         if (in_array($data, ['', '0', []], true) && in_array($originalJson, ['{}', '[]'], true)) {
             return $originalJson;

@@ -22,7 +22,7 @@ class ContextProcessor
      * @param array<string,FieldMaskConfig|string> $fieldPaths Dot-notation path => FieldMaskConfig
      * @param array<string,callable(mixed):string> $customCallbacks Dot-notation path => callback
      * @param callable(string,mixed,mixed):void|null $auditLogger Optional audit logger callback
-     * @param \Closure(string):string $regexProcessor Function to process strings with regex patterns
+     * @param \Closure(string):string $regexProcessor Masks a string with the patterns
      */
     public function __construct(
         private readonly array $fieldPaths,
@@ -122,8 +122,11 @@ class ContextProcessor
      *
      * @return (bool|null|string)[]
      */
-    public function maskValue(string $path, mixed $value, FieldMaskConfig|string|null $config): array
-    {
+    public function maskValue(
+        string $path,
+        mixed $value,
+        FieldMaskConfig|string|null $config
+    ): array {
         $result = ['masked' => null, 'remove' => false];
         if (array_key_exists($path, $this->customCallbacks)) {
             $callback = $this->customCallbacks[$path];
@@ -133,7 +136,11 @@ class ContextProcessor
             } catch (Throwable $e) {
                 // A throwing callback must not abort logging; mirror processCustomCallbacks.
                 $sanitized = SecuritySanitizer::sanitizeErrorMessage($e->getMessage());
-                $this->logAudit($path . '_callback_error', $value, 'Callback failed: ' . $sanitized);
+                $this->logAudit(
+                    $path . '_callback_error',
+                    $value,
+                    'Callback failed: ' . $sanitized
+                );
                 $result['masked'] = $this->replacementFor($config) ?? Mask::MASK_REDACTED;
             }
 

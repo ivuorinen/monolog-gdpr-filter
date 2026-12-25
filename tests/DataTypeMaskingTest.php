@@ -105,7 +105,9 @@ class DataTypeMaskingTest extends TestCase
             ['NULL' => MaskConstants::MASK_NULL]
         );
 
-        $logRecord = $this->createLogRecord(context: ['optional_field' => null, 'another_null' => null]);
+        $logRecord = $this->createLogRecord(
+            context: ['optional_field' => null, 'another_null' => null]
+        );
 
         $result = $processor($logRecord);
 
@@ -183,7 +185,10 @@ class DataTypeMaskingTest extends TestCase
         $result = $processor($logRecord);
 
         // The array should be processed recursively, and the integer should be masked
-        $this->assertEquals(MaskConstants::MASK_INT, $result->context['nested']['level1']['level2']['count']);
+        $this->assertEquals(
+            MaskConstants::MASK_INT,
+            $result->context['nested']['level1']['level2']['count']
+        );
     }
 
     public function testMixedDataTypes(): void
@@ -216,7 +221,8 @@ class DataTypeMaskingTest extends TestCase
         $this->assertEquals(MaskConstants::MASK_STRING, $result->context['name']);
         $this->assertEquals(MaskConstants::MASK_BOOL, $result->context['active']);
         $this->assertEquals(MaskConstants::MASK_NULL, $result->context['deleted_at']);
-        $this->assertEqualsWithDelta(98.5, $result->context['score'], PHP_FLOAT_EPSILON); // Should remain unchanged
+        // Should remain unchanged
+        $this->assertEqualsWithDelta(98.5, $result->context['score'], PHP_FLOAT_EPSILON);
     }
 
     public function testNumericMaskValues(): void
@@ -300,7 +306,13 @@ class DataTypeMaskingTest extends TestCase
 
         $result = $processor($logRecord);
 
-        $this->assertEquals(MaskConstants::MASK_EMAIL, $result->context[TestConstants::CONTEXT_EMAIL]);
-        $this->assertEquals(MaskConstants::MASK_INT, $result->context[TestConstants::CONTEXT_USER_ID]);
+        $this->assertEquals(
+            MaskConstants::MASK_EMAIL,
+            $result->context[TestConstants::CONTEXT_EMAIL]
+        );
+        $this->assertEquals(
+            MaskConstants::MASK_INT,
+            $result->context[TestConstants::CONTEXT_USER_ID]
+        );
     }
 }

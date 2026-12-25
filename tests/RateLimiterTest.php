@@ -115,7 +115,9 @@ class RateLimiterTest extends TestCase
     {
         // Test that zero max requests throws an exception due to validation
         $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains('Maximum requests must be a positive integer, got: 0');
+        $this->expectExceptionMessageIsOrContains(
+            'Maximum requests must be a positive integer, got: 0'
+        );
 
         new RateLimiter(0, 60);
     }

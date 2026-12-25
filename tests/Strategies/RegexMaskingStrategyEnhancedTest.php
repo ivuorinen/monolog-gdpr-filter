@@ -167,8 +167,12 @@ final class RegexMaskingStrategyEnhancedTest extends TestCase
         ));
 
         // Should not apply to excluded paths
-        $this->assertFalse($strategy->shouldApply(TestConstants::DATA_TEST_DATA, 'user.id', $logRecord));
-        $this->assertFalse($strategy->shouldApply(TestConstants::DATA_TEST_DATA, 'user.created_at', $logRecord));
+        $this->assertFalse(
+            $strategy->shouldApply(TestConstants::DATA_TEST_DATA, 'user.id', $logRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply(TestConstants::DATA_TEST_DATA, 'user.created_at', $logRecord)
+        );
     }
 
     public function testShouldNotApplyWhenContentDoesNotMatch(): void
@@ -286,7 +290,11 @@ final class RegexMaskingStrategyEnhancedTest extends TestCase
         $strategy = new RegexMaskingStrategy($patterns);
         $logRecord = $this->createLogRecord();
 
-        $result = $strategy->mask('Email: john@example.com', TestConstants::FIELD_MESSAGE, $logRecord);
+        $result = $strategy->mask(
+            'Email: john@example.com',
+            TestConstants::FIELD_MESSAGE,
+            $logRecord
+        );
         $this->assertEquals('Email: john@***DOMAIN***.com', $result);
     }
 
@@ -296,7 +304,11 @@ final class RegexMaskingStrategyEnhancedTest extends TestCase
         $strategy = new RegexMaskingStrategy($patterns);
         $logRecord = $this->createLogRecord();
 
-        $result = $strategy->mask('I went to the café yesterday', TestConstants::FIELD_MESSAGE, $logRecord);
+        $result = $strategy->mask(
+            'I went to the café yesterday',
+            TestConstants::FIELD_MESSAGE,
+            $logRecord
+        );
         $this->assertStringContainsString(MaskConstants::MASK_MASKED, $result);
     }
 

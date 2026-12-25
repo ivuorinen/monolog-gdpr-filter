@@ -48,7 +48,10 @@ class GdprProcessorMethodsTest extends TestCase
         $record = $this->createLogRecord(context: $context);
         $result = $processor($record);
 
-        $this->assertSame('bar@example.com', $result->context['user'][TestConstants::CONTEXT_EMAIL]);
+        $this->assertSame(
+            'bar@example.com',
+            $result->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
         $this->assertSame('MASKED', $result->context['user']['card']);
         $this->assertArrayNotHasKey('ssn', $result->context['user']);
     }

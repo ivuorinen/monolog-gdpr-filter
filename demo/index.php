@@ -17,7 +17,11 @@ use Ivuorinen\MonologGdprFilter\Demo\PatternTester;
 $tester = new PatternTester();
 
 // Handle API requests
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && str_contains($_SERVER['CONTENT_TYPE'], 'application/json')) {
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && isset($_SERVER['CONTENT_TYPE'])
+    && str_contains($_SERVER['CONTENT_TYPE'], 'application/json')
+) {
     header('Content-Type: application/json');
 
     $input = json_decode(file_get_contents('php://input'), true);

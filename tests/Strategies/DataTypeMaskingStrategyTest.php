@@ -70,7 +70,9 @@ final class DataTypeMaskingStrategyTest extends TestCase
     {
         $strategy = new DataTypeMaskingStrategy(['string' => MaskConstants::MASK_GENERIC]);
 
-        $this->assertTrue($strategy->shouldApply(TestConstants::MESSAGE_TEST_STRING, 'field', $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply(TestConstants::MESSAGE_TEST_STRING, 'field', $this->logRecord)
+        );
     }
 
     #[Test]
@@ -100,7 +102,9 @@ final class DataTypeMaskingStrategyTest extends TestCase
             includePaths: [TestConstants::PATH_USER_WILDCARD]
         );
 
-        $this->assertTrue($strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $this->logRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('test', TestConstants::FIELD_USER_NAME, $this->logRecord)
+        );
         $this->assertFalse($strategy->shouldApply('test', 'admin.name', $this->logRecord));
     }
 
@@ -137,7 +141,9 @@ final class DataTypeMaskingStrategyTest extends TestCase
     #[Test]
     public function maskAppliesArrayMaskJsonArray(): void
     {
-        $strategy = new DataTypeMaskingStrategy(['array' => '["' . TestConstants::DATA_MASKED . '"]']);
+        $strategy = new DataTypeMaskingStrategy([
+            'array' => '["' . TestConstants::DATA_MASKED . '"]',
+        ]);
 
         $result = $strategy->mask(['original'], 'field', $this->logRecord);
 

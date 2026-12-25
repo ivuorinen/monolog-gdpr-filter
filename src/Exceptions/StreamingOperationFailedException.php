@@ -22,8 +22,10 @@ class StreamingOperationFailedException extends GdprProcessorException
      * @param string $filePath Path to the file that could not be opened
      * @param Throwable|null $previous Previous exception for chaining
      */
-    public static function cannotOpenInputFile(string $filePath, ?Throwable $previous = null): static
-    {
+    public static function cannotOpenInputFile(
+        string $filePath,
+        ?Throwable $previous = null
+    ): static {
         return self::withContext(
             "Cannot open input file for streaming: {$filePath}",
             ['operation' => 'open_input_file', 'file' => $filePath],
@@ -38,8 +40,10 @@ class StreamingOperationFailedException extends GdprProcessorException
      * @param string $filePath Path to the file that could not be opened
      * @param Throwable|null $previous Previous exception for chaining
      */
-    public static function cannotOpenOutputFile(string $filePath, ?Throwable $previous = null): static
-    {
+    public static function cannotOpenOutputFile(
+        string $filePath,
+        ?Throwable $previous = null
+    ): static {
         return self::withContext(
             "Cannot open output file for streaming: {$filePath}",
             ['operation' => 'open_output_file', 'file' => $filePath],

@@ -66,7 +66,8 @@ class RateLimitedAuditLoggerTest extends TestCase
     public function testDifferentOperationTypes(): void
     {
         $baseLogger = $this->createTestAuditLogger();
-        $rateLimitedLogger = new RateLimitedAuditLogger($baseLogger, 2, 60); // 2 per minute per operation type
+        // 2 per minute per operation type
+        $rateLimitedLogger = new RateLimitedAuditLogger($baseLogger, 2, 60);
 
         // Different operation types should have separate rate limits
         $rateLimitedLogger('json_masked', 'original1', 'masked1');
@@ -80,7 +81,8 @@ class RateLimitedAuditLoggerTest extends TestCase
         $this->assertCount(6, $this->logStorage);
 
         // Now exceed the limit for json operations
-        $rateLimitedLogger('json_encode_error', 'original7', 'masked7'); // This is json operation type
+        // This is json operation type
+        $rateLimitedLogger('json_encode_error', 'original7', 'masked7');
 
         // Should have 6 original logs + 1 rate limit warning = 7 total
         $this->assertCount(7, $this->logStorage);
@@ -92,7 +94,8 @@ class RateLimitedAuditLoggerTest extends TestCase
     public function testRateLimitWarnings(): void
     {
         $baseLogger = $this->createTestAuditLogger();
-        $rateLimitedLogger = new RateLimitedAuditLogger($baseLogger, 1, 60); // Very restrictive: 1 per minute
+        // Very restrictive: 1 per minute
+        $rateLimitedLogger = new RateLimitedAuditLogger($baseLogger, 1, 60);
 
         // First log goes through
         $rateLimitedLogger('test_operation', 'original1', 'masked1');

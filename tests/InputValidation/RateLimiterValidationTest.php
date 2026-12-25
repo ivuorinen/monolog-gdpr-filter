@@ -23,7 +23,9 @@ class RateLimiterValidationTest extends TestCase
     public function constructorThrowsExceptionForZeroMaxRequests(): void
     {
         $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains('Maximum requests must be a positive integer, got: 0');
+        $this->expectExceptionMessageIsOrContains(
+            'Maximum requests must be a positive integer, got: 0'
+        );
 
         new RateLimiter(0, 60);
     }
@@ -32,7 +34,9 @@ class RateLimiterValidationTest extends TestCase
     public function constructorThrowsExceptionForNegativeMaxRequests(): void
     {
         $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains('Maximum requests must be a positive integer, got: -10');
+        $this->expectExceptionMessageIsOrContains(
+            'Maximum requests must be a positive integer, got: -10'
+        );
 
         new RateLimiter(-10, 60);
     }
@@ -72,7 +76,9 @@ class RateLimiterValidationTest extends TestCase
     public function constructorThrowsExceptionForExcessiveWindowSeconds(): void
     {
         $this->expectException(InvalidRateLimitConfigurationException::class);
-        $this->expectExceptionMessageIsOrContains('Cannot exceed 86,400 (24 hours) for practical reasons');
+        $this->expectExceptionMessageIsOrContains(
+            'Cannot exceed 86,400 (24 hours) for practical reasons'
+        );
 
         new RateLimiter(10, 86401);
     }

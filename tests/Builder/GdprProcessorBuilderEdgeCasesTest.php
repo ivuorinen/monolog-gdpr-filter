@@ -284,7 +284,9 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
             #[\Override]
             public function getFieldPaths(): array
             {
-                return ['secret.key' => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS)];
+                return [
+                    'secret.key' => FieldMaskConfig::replace(TestConstants::MASK_REDACTED_BRACKETS),
+                ];
             }
         };
 
@@ -295,7 +297,10 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
         $record = $this->createLogRecord('Test', ['secret' => ['key' => 'sensitive-value']]);
         $processed = $processor($record);
 
-        $this->assertSame(TestConstants::MASK_REDACTED_BRACKETS, $processed->context['secret']['key']);
+        $this->assertSame(
+            TestConstants::MASK_REDACTED_BRACKETS,
+            $processed->context['secret']['key']
+        );
     }
 
     #[Test]
@@ -328,7 +333,11 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
         $processor = GdprProcessorBuilder::create()
             ->addFieldPath(TestConstants::CONTEXT_PASSWORD, MaskConstants::MASK_REDACTED)
             ->withAuditLogger(function ($path, $original, $masked) use (&$auditLogs): void {
-                $auditLogs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+                $auditLogs[] = [
+                    'path' => $path,
+                    'original' => $original,
+                    TestConstants::DATA_MASKED => $masked,
+                ];
             })
             ->build();
 
@@ -382,8 +391,14 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
 
         $processed = $processor($record);
 
-        $this->assertSame(MaskConstants::MASK_EMAIL, $processed->context['user'][TestConstants::CONTEXT_EMAIL]);
-        $this->assertSame(MaskConstants::MASK_PHONE, $processed->context['user'][TestConstants::CONTEXT_PHONE]);
+        $this->assertSame(
+            MaskConstants::MASK_EMAIL,
+            $processed->context['user'][TestConstants::CONTEXT_EMAIL]
+        );
+        $this->assertSame(
+            MaskConstants::MASK_PHONE,
+            $processed->context['user'][TestConstants::CONTEXT_PHONE]
+        );
     }
 
     #[Test]
@@ -396,7 +411,9 @@ final class GdprProcessorBuilderEdgeCasesTest extends TestCase
             ])
             ->build();
 
-        $record = $this->createLogRecord('SSN: ' . TestConstants::SSN_US . ', Email: ' . TestConstants::EMAIL_USER);
+        $record = $this->createLogRecord(
+            'SSN: ' . TestConstants::SSN_US . ', Email: ' . TestConstants::EMAIL_USER
+        );
         $processed = $processor($record);
 
         $this->assertStringContainsString(TestConstants::MASK_SSN_BRACKETS, $processed->message);

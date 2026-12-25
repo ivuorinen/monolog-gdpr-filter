@@ -263,7 +263,10 @@ final class PatternTester
         }
 
         if (!new PatternValidator()->validate($pattern)) {
-            return ['valid' => false, 'error' => 'Pattern rejected as unsafe (possible catastrophic backtracking)'];
+            return [
+                'valid' => false,
+                'error' => 'Pattern rejected as unsafe (possible catastrophic backtracking)',
+            ];
         }
 
         return ['valid' => true, 'error' => null];

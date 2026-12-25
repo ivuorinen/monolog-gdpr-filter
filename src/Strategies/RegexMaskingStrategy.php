@@ -300,8 +300,10 @@ class RegexMaskingStrategy extends AbstractMaskingStrategy
             '/\([^)]*\*[^)]*\)\{[0-9,]+\}/',    // (x*){n,m}
             '/\(\.\*\s*\|\s*\.\*\)/',           // (.*|.*) - identical alternations
             '/\(\.\+\s*\|\s*\.\+\)/',           // (.+|.+) - identical alternations
-            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\*/', // Multiple overlapping alternations with *
-            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\+/', // Multiple overlapping alternations with +
+            // Multiple overlapping alternations with *
+            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\*/',
+            // Multiple overlapping alternations with +
+            '/\([a-zA-Z0-9]+(\s*\|\s*[a-zA-Z0-9]+){2,}\)\+/',
         ];
         return array_any(
             $riskyPatterns,

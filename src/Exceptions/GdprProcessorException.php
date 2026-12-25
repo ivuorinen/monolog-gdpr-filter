@@ -48,7 +48,8 @@ class GdprProcessorException extends Exception
             $contextParts = [];
             foreach ($context as $key => $value) {
                 $encoded = json_encode($value, JSON_UNESCAPED_SLASHES);
-                $contextParts[] = $key . ': ' . ($encoded === false ? '[unserializable]' : $encoded);
+                $contextParts[] = $key . ': '
+                    . ($encoded === false ? '[unserializable]' : $encoded);
             }
 
             $contextString = ' [Context: ' . implode(', ', $contextParts) . ']';

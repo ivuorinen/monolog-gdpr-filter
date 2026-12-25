@@ -26,7 +26,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testOrLogicWithMultipleConditions(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $conditions = [
             'is_error' => fn(LogRecord $record): bool => $record->level === Level::Error,
@@ -41,16 +43,24 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
         $infoRecord = $this->createLogRecord('Test', [], Level::Info);
 
         // Should apply when at least one condition is met
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $errorRecord));
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $debugRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $errorRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $debugRecord)
+        );
 
         // Should not apply when no conditions are met
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $infoRecord));
+        $this->assertFalse(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $infoRecord)
+        );
     }
 
     public function testEmptyConditionsArray(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         // Empty conditions should always apply masking
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, []);
@@ -64,7 +74,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testConditionThrowingExceptionInAndLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $conditions = [
             'always_true' =>
@@ -95,7 +107,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testConditionThrowingExceptionInOrLogic(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $conditions = [
             'throws_exception' =>
@@ -125,7 +139,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testGetWrappedStrategy(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
         $strategy = new ConditionalMaskingStrategy($wrappedStrategy, []);
 
         $this->assertSame($wrappedStrategy, $strategy->getWrappedStrategy());
@@ -133,7 +149,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testGetConditionNames(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $conditions = [
             'is_error' => fn(LogRecord $record): bool => $record->level === Level::Error,
@@ -148,7 +166,9 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
     public function testFactoryForLevelWithMultipleLevels(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forLevels(
             $wrappedStrategy,
@@ -157,18 +177,32 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
 
         $errorRecord = $this->createLogRecord(TestConstants::MESSAGE_DEFAULT, [], Level::Error);
         $warningRecord = $this->createLogRecord(TestConstants::MESSAGE_DEFAULT, [], Level::Warning);
-        $criticalRecord = $this->createLogRecord(TestConstants::MESSAGE_DEFAULT, [], Level::Critical);
+        $criticalRecord = $this->createLogRecord(
+            TestConstants::MESSAGE_DEFAULT,
+            [],
+            Level::Critical
+        );
         $infoRecord = $this->createLogRecord(TestConstants::MESSAGE_DEFAULT, [], Level::Info);
 
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $errorRecord));
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $warningRecord));
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $criticalRecord));
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $infoRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $errorRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $warningRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $criticalRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $infoRecord)
+        );
     }
 
     public function testFactoryForChannelWithMultipleChannels(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forChannels(
             $wrappedStrategy,
@@ -194,14 +228,22 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
             'test'
         );
 
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $securityRecord));
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $auditRecord));
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $testRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $securityRecord)
+        );
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $auditRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $testRecord)
+        );
     }
 
     public function testFactoryForContextKeyValue(): void
     {
-        $wrappedStrategy = new RegexMaskingStrategy([TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED]);
+        $wrappedStrategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SECRET => MaskConstants::MASK_MASKED,
+        ]);
 
         $strategy = ConditionalMaskingStrategy::forContext(
             $wrappedStrategy,
@@ -220,9 +262,15 @@ final class ConditionalMaskingStrategyEnhancedTest extends TestCase
         );
         $noContextRecord = $this->createLogRecord(TestConstants::MESSAGE_DEFAULT);
 
-        $this->assertTrue($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $prodRecord));
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $devRecord));
-        $this->assertFalse($strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $noContextRecord));
+        $this->assertTrue(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $prodRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $devRecord)
+        );
+        $this->assertFalse(
+            $strategy->shouldApply('secret', TestConstants::FIELD_MESSAGE, $noContextRecord)
+        );
     }
 
     public function testAThrowingConditionIsEnoughForOrLogic(): void

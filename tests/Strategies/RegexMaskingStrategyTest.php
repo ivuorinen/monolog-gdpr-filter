@@ -66,7 +66,9 @@ final class RegexMaskingStrategyTest extends TestCase
         $this->expectException(InvalidRegexPatternException::class);
         $this->expectExceptionMessageIsOrContains('catastrophic backtracking');
 
-        new RegexMaskingStrategy([TestConstants::PATTERN_REDOS_VULNERABLE => MaskConstants::MASK_GENERIC]);
+        new RegexMaskingStrategy([
+            TestConstants::PATTERN_REDOS_VULNERABLE => MaskConstants::MASK_GENERIC,
+        ]);
     }
 
     #[Test]
@@ -101,7 +103,11 @@ final class RegexMaskingStrategyTest extends TestCase
             TestConstants::PATTERN_EMAIL_FULL => TestConstants::MASK_EMAIL_PATTERN,
         ]);
 
-        $result = $strategy->mask('SSN: 123-45-6789, Email: test@example.com', 'field', $this->logRecord);
+        $result = $strategy->mask(
+            'SSN: 123-45-6789, Email: test@example.com',
+            'field',
+            $this->logRecord
+        );
 
         $this->assertStringContainsString(TestConstants::MASK_SSN_PATTERN, $result);
         $this->assertStringContainsString(TestConstants::MASK_EMAIL_PATTERN, $result);

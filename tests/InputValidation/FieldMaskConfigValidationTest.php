@@ -111,7 +111,8 @@ class FieldMaskConfigValidationTest extends TestCase
     #[Test]
     public function regexMaskAcceptsComplexRegexPatterns(): void
     {
-        $complexPattern = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
+        $complexPattern = '/(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}'
+            . '(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/';
         $config = FieldMaskConfig::regexMask($complexPattern, Mask::MASK_MASKED);
 
         $this->assertSame(FieldMaskConfig::MASK_REGEX, $config->type);

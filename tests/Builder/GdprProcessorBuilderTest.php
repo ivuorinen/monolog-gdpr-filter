@@ -86,7 +86,10 @@ final class GdprProcessorBuilderTest extends TestCase
     public function testAddFieldPath(): void
     {
         $builder = GdprProcessorBuilder::create()
-            ->addFieldPath(TestConstants::CONTEXT_EMAIL, FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS));
+            ->addFieldPath(
+                TestConstants::CONTEXT_EMAIL,
+                FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS)
+            );
 
         $this->assertArrayHasKey(TestConstants::CONTEXT_EMAIL, $builder->getFieldPaths());
     }
@@ -94,7 +97,9 @@ final class GdprProcessorBuilderTest extends TestCase
     public function testAddFieldPaths(): void
     {
         $fieldPaths = [
-            TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(TestConstants::MASK_EMAIL_BRACKETS),
+            TestConstants::CONTEXT_EMAIL => FieldMaskConfig::replace(
+                TestConstants::MASK_EMAIL_BRACKETS
+            ),
             TestConstants::CONTEXT_PASSWORD => FieldMaskConfig::remove(),
         ];
 
@@ -128,7 +133,11 @@ final class GdprProcessorBuilderTest extends TestCase
     {
         $logs = [];
         $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$logs): void {
-            $logs[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+            $logs[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = GdprProcessorBuilder::create()
@@ -208,7 +217,10 @@ final class GdprProcessorBuilderTest extends TestCase
         $this->assertSame(TestConstants::MESSAGE_TEST_LOWERCASE, $processor($debugRecord)->message);
 
         // Info should be masked
-        $this->assertSame(MaskConstants::MASK_GENERIC . ' message', $processor($infoRecord)->message);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . ' message',
+            $processor($infoRecord)->message
+        );
     }
 
     public function testAddPlugin(): void

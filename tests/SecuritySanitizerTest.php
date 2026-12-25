@@ -170,7 +170,10 @@ class SecuritySanitizerTest extends TestCase
     #[Test]
     public function combinesTruncationAndSanitization(): void
     {
-        $longMessageWithPassword = 'Error occurred: ' . str_repeat('data ', 100) . ' password=secret123';
+        $longMessageWithPassword = 'Error occurred: ' . str_repeat(
+            'data ',
+            100
+        ) . ' password=secret123';
         $sanitized = SecuritySanitizer::sanitizeErrorMessage($longMessageWithPassword);
 
         $this->assertStringNotContainsString('secret123', $sanitized);
@@ -293,7 +296,11 @@ class SecuritySanitizerTest extends TestCase
         $message = 'Cannot reach server at ' . $ip;
         $sanitized = SecuritySanitizer::sanitizeErrorMessage($message);
 
-        $this->assertStringNotContainsString($ip, $sanitized, "Internal IP in $range range should be masked");
+        $this->assertStringNotContainsString(
+            $ip,
+            $sanitized,
+            "Internal IP in $range range should be masked"
+        );
         $this->assertStringContainsString('***.***.***', $sanitized);
     }
 

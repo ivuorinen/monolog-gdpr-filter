@@ -13,7 +13,8 @@ RUN apk add --no-cache \
     pcntl
 
 # Install Composer
-COPY --from=composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e \
+    /usr/bin/composer /usr/bin/composer
 
 # Install PCOV for code coverage
 RUN apk add --no-cache $PHPIZE_DEPS \
@@ -30,7 +31,8 @@ RUN echo "memory_limit=512M" >> /usr/local/etc/php/conf.d/docker-php-memory.ini 
     && echo "display_errors=On" >> /usr/local/etc/php/conf.d/docker-php-errors.ini \
     && addgroup -g 1000 developer \
     && adduser -D -u 1000 -G developer developer \
-    && install -d -o developer -g developer /home/developer/.composer /home/developer/.composer/cache
+    && install -d -o developer -g developer \
+        /home/developer/.composer /home/developer/.composer/cache
 
 USER developer
 

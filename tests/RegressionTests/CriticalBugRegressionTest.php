@@ -317,7 +317,8 @@ class CriticalBugRegressionTest extends TestCase
                  */
                 function (): void {
                     throw new GdprProcessorException(
-                        'Database connection failed: host=sensitive.db.com user=secret_user password=secret123'
+                        'Database connection failed: host=sensitive.db.com '
+                        . 'user=secret_user password=secret123'
                     );
                 }
             ]
@@ -337,7 +338,10 @@ class CriticalBugRegressionTest extends TestCase
         $this->assertInstanceOf(LogRecord::class, $result);
 
         // Check audit log for error handling
-        $errorLogs = array_filter($auditLog, fn(array $log): bool => $log['path'] === 'conditional_error');
+        $errorLogs = array_filter(
+            $auditLog,
+            fn(array $log): bool => $log['path'] === 'conditional_error'
+        );
         $this->assertNotEmpty($errorLogs, 'Error should be logged in audit');
 
         // Error message should be generic, not expose system details

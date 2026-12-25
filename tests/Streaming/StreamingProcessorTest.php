@@ -19,7 +19,9 @@ final class StreamingProcessorTest extends TestCase
 {
     private function createOrchestrator(): MaskingOrchestrator
     {
-        return new MaskingOrchestrator([TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC]);
+        return new MaskingOrchestrator([
+            TestConstants::PATTERN_TEST => MaskConstants::MASK_GENERIC,
+        ]);
     }
 
     public function testProcessStreamSingleRecord(): void
@@ -27,13 +29,19 @@ final class StreamingProcessorTest extends TestCase
         $processor = new StreamingProcessor($this->createOrchestrator(), 10);
 
         $records = [
-            [TestConstants::FIELD_MESSAGE => TestConstants::MESSAGE_TEST_LOWERCASE, 'context' => []],
+            [
+                TestConstants::FIELD_MESSAGE => TestConstants::MESSAGE_TEST_LOWERCASE,
+                'context' => [],
+            ],
         ];
 
         $results = iterator_to_array($processor->processStream($records));
 
         $this->assertCount(1, $results);
-        $this->assertSame(MaskConstants::MASK_GENERIC . ' message', $results[0][TestConstants::FIELD_MESSAGE]);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . ' message',
+            $results[0][TestConstants::FIELD_MESSAGE]
+        );
     }
 
     public function testProcessStreamMultipleRecords(): void
@@ -97,7 +105,10 @@ final class StreamingProcessorTest extends TestCase
 
         $results = iterator_to_array($processor->processStream($records));
 
-        $this->assertSame(MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX, $results[0]['context']['key']);
+        $this->assertSame(
+            MaskConstants::MASK_GENERIC . TestConstants::VALUE_SUFFIX,
+            $results[0]['context']['key']
+        );
     }
 
     public function testProcessStreamWithGenerator(): void

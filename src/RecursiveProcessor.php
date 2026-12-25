@@ -138,11 +138,12 @@ class RecursiveProcessor
         return match (true) {
             is_string($value) => $this->maskString($value, $path),
             is_array($value) => $this->maskArray($value, $depth, $path, $handled),
-            is_object($value) && !$this->dataTypeMasker->hasMaskFor($value) => $this->objectMasker->mask(
-                $value,
-                fn(string $text): string => $this->maskString($text, $path),
-                fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
-            ),
+            is_object($value) && !$this->dataTypeMasker->hasMaskFor($value) =>
+                $this->objectMasker->mask(
+                    $value,
+                    fn(string $text): string => $this->maskString($text, $path),
+                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
+                ),
             default => $this->maskByType($value, $path),
         };
     }

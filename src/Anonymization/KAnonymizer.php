@@ -100,7 +100,8 @@ final class KAnonymizer
 
                 return match ($precision) {
                     'year' => $value->format('Y'),
-                    'quarter' => $value->format('Y') . '-Q' . (int) ceil((int) $value->format('n') / 3),
+                    'quarter' => $value->format('Y') . '-Q'
+                        . (int) ceil((int) $value->format('n') / 3),
                     default => $value->format('Y-m'),
                 };
             },

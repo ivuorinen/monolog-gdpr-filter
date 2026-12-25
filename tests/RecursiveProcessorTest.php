@@ -20,7 +20,11 @@ final class RecursiveProcessorTest extends TestCase
 {
     public function testRecursiveMaskWithString(): void
     {
-        $regexProcessor = fn(string $val): string => str_replace('secret', MaskConstants::MASK_GENERIC, $val);
+        $regexProcessor = fn(string $val): string => str_replace(
+            'secret',
+            MaskConstants::MASK_GENERIC,
+            $val
+        );
         $dataTypeMasker = new DataTypeMasker([]);
         $processor = new RecursiveProcessor($regexProcessor, $dataTypeMasker, null, 10);
 
@@ -31,7 +35,11 @@ final class RecursiveProcessorTest extends TestCase
 
     public function testRecursiveMaskWithArray(): void
     {
-        $regexProcessor = fn(string $val): string => str_replace('secret', MaskConstants::MASK_GENERIC, $val);
+        $regexProcessor = fn(string $val): string => str_replace(
+            'secret',
+            MaskConstants::MASK_GENERIC,
+            $val
+        );
         $dataTypeMasker = new DataTypeMasker([]);
         $processor = new RecursiveProcessor($regexProcessor, $dataTypeMasker, null, 10);
 
@@ -46,8 +54,16 @@ final class RecursiveProcessorTest extends TestCase
         $dataTypeMasker = new DataTypeMasker([]);
 
         $auditLog = [];
-        $auditLogger = function (string $path, mixed $original, mixed $masked) use (&$auditLog): void {
-            $auditLog[] = ['path' => $path, 'original' => $original, TestConstants::DATA_MASKED => $masked];
+        $auditLogger = function (
+            string $path,
+            mixed $original,
+            mixed $masked
+        ) use (&$auditLog): void {
+            $auditLog[] = [
+                'path' => $path,
+                'original' => $original,
+                TestConstants::DATA_MASKED => $masked,
+            ];
         };
 
         $processor = new RecursiveProcessor($regexProcessor, $dataTypeMasker, $auditLogger, 2);
@@ -75,7 +91,11 @@ final class RecursiveProcessorTest extends TestCase
 
     public function testLargeArrayKeepsEveryItem(): void
     {
-        $regexProcessor = fn(string $val): string => str_replace('test', MaskConstants::MASK_GENERIC, $val);
+        $regexProcessor = fn(string $val): string => str_replace(
+            'test',
+            MaskConstants::MASK_GENERIC,
+            $val
+        );
         $dataTypeMasker = new DataTypeMasker([]);
         $processor = new RecursiveProcessor($regexProcessor, $dataTypeMasker, null, 10);
 

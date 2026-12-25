@@ -70,7 +70,7 @@ final class InputValidator
             }
 
             // Validate replacement value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!is_string($replacement)) {
                 throw InvalidConfigurationException::invalidType(
                     'pattern replacement',
@@ -113,7 +113,7 @@ final class InputValidator
             }
 
             // Validate config value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!($config instanceof FieldMaskConfig) && !is_string($config)) {
                 throw InvalidConfigurationException::invalidType(
                     'field path value',
@@ -217,7 +217,16 @@ final class InputValidator
      */
     public static function validateDataTypeMasks(array $dataTypeMasks): void
     {
-        $validTypes = ['integer', 'double', 'string', 'boolean', 'NULL', 'array', 'object', 'resource'];
+        $validTypes = [
+            'integer',
+            'double',
+            'string',
+            'boolean',
+            'NULL',
+            'array',
+            'object',
+            'resource',
+        ];
 
         foreach ($dataTypeMasks as $type => $mask) {
             // Validate type key
@@ -240,7 +249,7 @@ final class InputValidator
             }
 
             // Validate mask value
-            /** @psalm-suppress DocblockTypeContradiction - Runtime validation for defensive programming */
+            /** @psalm-suppress DocblockTypeContradiction - Runtime validation */
             if (!is_string($mask)) {
                 throw InvalidConfigurationException::invalidType(
                     'data type mask value',

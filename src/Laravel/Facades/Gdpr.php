@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Facade;
  *
  * @method static string regExpMessage(string $message = '')
  * @method static string maskMessage(string $value = '')
- * @method static array<mixed>|string recursiveMask(array<mixed>|string $data, int $currentDepth = 0)
+ * @method static mixed[]|string recursiveMask(mixed[]|string $data, int $currentDepth = 0)
  * @method static array<string, string> getDefaultPatterns()
  * @method static void validatePatternsArray(array<string, string> $patterns)
  * @method static void setAuditLogger(?callable $auditLogger)

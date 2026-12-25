@@ -37,7 +37,10 @@ class GdprProcessorValidationTest extends TestCase
                 'Field path cannot be empty',
             ],
             'customCallbacks' => [
-                static fn(): GdprProcessor => new GdprProcessor([], customCallbacks: ['' => trim(...)]),
+                static fn(): GdprProcessor => new GdprProcessor(
+                    [],
+                    customCallbacks: ['' => trim(...)]
+                ),
                 'Custom callback path cannot be empty',
             ],
             'auditLogger' => [
@@ -49,7 +52,10 @@ class GdprProcessorValidationTest extends TestCase
                 'Must be a positive integer',
             ],
             'dataTypeMasks' => [
-                static fn(): GdprProcessor => new GdprProcessor([], dataTypeMasks: ['string' => '']),
+                static fn(): GdprProcessor => new GdprProcessor(
+                    [],
+                    dataTypeMasks: ['string' => '']
+                ),
                 'Cannot be empty',
             ],
             'conditionalRules' => [

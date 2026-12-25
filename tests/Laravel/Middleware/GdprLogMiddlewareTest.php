@@ -269,7 +269,11 @@ final class GdprLogMiddlewareTest extends TestCase
     {
         $middleware = new GdprLogMiddleware($this->processor);
 
-        $request = Request::create(TestConstants::PATH_TEST, 'POST', ['field' => 'value', '_token' => 'csrf-token']);
+        $request = Request::create(
+            TestConstants::PATH_TEST,
+            'POST',
+            ['field' => 'value', '_token' => 'csrf-token']
+        );
         $request->headers->set('Content-Type', 'multipart/form-data');
 
         $reflection = new \ReflectionClass($middleware);

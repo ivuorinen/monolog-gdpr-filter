@@ -87,7 +87,10 @@ class GdprDebugCommand extends Command
 
         $this->line('Auto Register: ' . ($config['auto_register'] ?? true ? 'Yes' : 'No'));
         $this->line('Max Depth: ' . ($config['max_depth'] ?? 100));
-        $this->line('Audit Logging: ' . (($config['audit_logging']['enabled'] ?? false) ? 'Enabled' : 'Disabled'));
+        $this->line(
+            'Audit Logging: '
+            . (($config['audit_logging']['enabled'] ?? false) ? 'Enabled' : 'Disabled')
+        );
 
         $channels = $config['channels'] ?? [];
         $this->line('Channels: ' . (empty($channels) ? 'None' : implode(', ', $channels)));
@@ -217,6 +220,8 @@ class GdprDebugCommand extends Command
         $this->line('');
         $this->info('Example usage:');
         $this->line('  php artisan gdpr:debug --show-config');
-        $this->line('  php artisan gdpr:debug --test-data=\'{"message":"Email: test@example.com"}\'');
+        $this->line(
+            '  php artisan gdpr:debug --test-data=\'{"message":"Email: test@example.com"}\''
+        );
     }
 }

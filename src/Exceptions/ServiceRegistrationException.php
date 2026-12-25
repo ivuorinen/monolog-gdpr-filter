@@ -32,7 +32,11 @@ class ServiceRegistrationException extends GdprProcessorException
         string $reason,
         ?Throwable $previous = null
     ): static {
-        $message = sprintf("Failed to register GDPR processor with channel '%s': %s", $channelName, $reason);
+        $message = sprintf(
+            "Failed to register GDPR processor with channel '%s': %s",
+            $channelName,
+            $reason
+        );
 
         return self::withContext($message, [
             'channel_name' => $channelName,

@@ -23,8 +23,8 @@ use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 class ConditionalMaskingStrategy extends AbstractMaskingStrategy
 {
     /**
-     * @param MaskingStrategyInterface $wrappedStrategy The strategy to apply when conditions are met
-     * @param array<string, callable(LogRecord): bool> $conditions Named conditions that must be satisfied
+     * @param MaskingStrategyInterface $wrappedStrategy Applied when the conditions are met
+     * @param array<string, callable(LogRecord): bool> $conditions Named conditions to satisfy
      * @param bool $requireAllConditions Whether all conditions must be true (AND) or just one (OR)
      * @param int $priority Strategy priority (default: 70)
      */

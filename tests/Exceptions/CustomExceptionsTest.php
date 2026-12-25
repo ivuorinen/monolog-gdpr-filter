@@ -32,8 +32,14 @@ class CustomExceptionsTest extends TestCase
         $exception = GdprProcessorException::withContext(TestConstants::MESSAGE_BASE, $context);
 
         $this->assertStringContainsString(TestConstants::MESSAGE_BASE, $exception->getMessage());
-        $this->assertStringContainsString('field: "' . TestConstants::CONTEXT_EMAIL . '"', $exception->getMessage());
-        $this->assertStringContainsString('value: "' . TestConstants::EMAIL_TEST . '"', $exception->getMessage());
+        $this->assertStringContainsString(
+            'field: "' . TestConstants::CONTEXT_EMAIL . '"',
+            $exception->getMessage()
+        );
+        $this->assertStringContainsString(
+            'value: "' . TestConstants::EMAIL_TEST . '"',
+            $exception->getMessage()
+        );
     }
 
     public function testGdprProcessorExceptionWithEmptyContext(): void
@@ -71,18 +77,30 @@ class CustomExceptionsTest extends TestCase
 
     public function testInvalidRegexPatternExceptionCompilationFailed(): void
     {
-        $exception = InvalidRegexPatternException::compilationFailed('/test[/', PREG_INTERNAL_ERROR);
+        $exception = InvalidRegexPatternException::compilationFailed(
+            '/test[/',
+            PREG_INTERNAL_ERROR
+        );
 
-        $this->assertStringContainsString("Invalid regex pattern '/test[/'", $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid regex pattern '/test[/'",
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('Pattern compilation failed', $exception->getMessage());
         $this->assertSame(PREG_INTERNAL_ERROR, $exception->getCode());
     }
 
     public function testInvalidRegexPatternExceptionRedosVulnerable(): void
     {
-        $exception = InvalidRegexPatternException::redosVulnerable('/(a+)+$/', 'Catastrophic backtracking');
+        $exception = InvalidRegexPatternException::redosVulnerable(
+            '/(a+)+$/',
+            'Catastrophic backtracking'
+        );
 
-        $this->assertStringContainsString("Invalid regex pattern '/(a+)+$/'", $exception->getMessage());
+        $this->assertStringContainsString(
+            "Invalid regex pattern '/(a+)+$/'",
+            $exception->getMessage()
+        );
         $this->assertStringContainsString(
             'Potential ReDoS vulnerability: Catastrophic backtracking',
             $exception->getMessage()
@@ -102,7 +120,11 @@ class CustomExceptionsTest extends TestCase
         ];
 
         foreach ($testCases as $errorCode => $expectedMessage) {
-            $exception = InvalidRegexPatternException::forPattern(TestConstants::PATTERN_TEST, 'Test', $errorCode);
+            $exception = InvalidRegexPatternException::forPattern(
+                TestConstants::PATTERN_TEST,
+                'Test',
+                $errorCode
+            );
             $this->assertStringContainsString($expectedMessage, $exception->getMessage());
         }
 
@@ -128,7 +150,10 @@ class CustomExceptionsTest extends TestCase
             $exception->getMessage()
         );
         $this->assertStringContainsString('PCRE error', $exception->getMessage());
-        $this->assertStringContainsString('operation_type: "regex_masking"', $exception->getMessage());
+        $this->assertStringContainsString(
+            'operation_type: "regex_masking"',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('input_length: 12', $exception->getMessage());
     }
 
@@ -140,10 +165,14 @@ class CustomExceptionsTest extends TestCase
             'Invalid configuration'
         );
 
-        $expectedMsg = "Field path masking failed for path '" . TestConstants::FIELD_USER_EMAIL . "'";
+        $expectedMsg = "Field path masking failed for path '"
+            . TestConstants::FIELD_USER_EMAIL . "'";
         $this->assertStringContainsString($expectedMsg, $exception->getMessage());
         $this->assertStringContainsString('Invalid configuration', $exception->getMessage());
-        $this->assertStringContainsString('operation_type: "field_path_masking"', $exception->getMessage());
+        $this->assertStringContainsString(
+            'operation_type: "field_path_masking"',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('value_type: "string"', $exception->getMessage());
     }
 
@@ -160,7 +189,10 @@ class CustomExceptionsTest extends TestCase
             $exception->getMessage()
         );
         $this->assertStringContainsString('Callback threw exception', $exception->getMessage());
-        $this->assertStringContainsString('operation_type: "custom_callback"', $exception->getMessage());
+        $this->assertStringContainsString(
+            'operation_type: "custom_callback"',
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('value_type: "array"', $exception->getMessage());
     }
 
@@ -172,7 +204,10 @@ class CustomExceptionsTest extends TestCase
             'Type mismatch'
         );
 
-        $this->assertStringContainsString("Data type masking failed for type 'integer'", $exception->getMessage());
+        $this->assertStringContainsString(
+            "Data type masking failed for type 'integer'",
+            $exception->getMessage()
+        );
         $this->assertStringContainsString('Type mismatch', $exception->getMessage());
         $this->assertStringContainsString('expected_type: "integer"', $exception->getMessage());
         $this->assertStringContainsString('actual_type: "string"', $exception->getMessage());
@@ -186,21 +221,38 @@ class CustomExceptionsTest extends TestCase
             JSON_ERROR_SYNTAX
         );
 
-        $this->assertStringContainsString('JSON masking failed: Malformed JSON', $exception->getMessage());
-        $this->assertStringContainsString('operation_type: "json_masking"', $exception->getMessage());
-        $this->assertStringContainsString('json_error: ' . JSON_ERROR_SYNTAX, $exception->getMessage());
+        $this->assertStringContainsString(
+            'JSON masking failed: Malformed JSON',
+            $exception->getMessage()
+        );
+        $this->assertStringContainsString(
+            'operation_type: "json_masking"',
+            $exception->getMessage()
+        );
+        $this->assertStringContainsString(
+            'json_error: ' . JSON_ERROR_SYNTAX,
+            $exception->getMessage()
+        );
     }
 
     public function testMaskingOperationFailedExceptionValuePreview(): void
     {
         // The value is described, never quoted
         $longString = str_repeat('a', 150);
-        $exception = MaskingOperationFailedException::fieldPathMaskingFailed('test.field', $longString, 'Test');
+        $exception = MaskingOperationFailedException::fieldPathMaskingFailed(
+            'test.field',
+            $longString,
+            'Test'
+        );
         $this->assertStringContainsString('string (150 bytes)', $exception->getMessage());
         $this->assertStringNotContainsString('aaa', $exception->getMessage());
 
         $object = (object) ['property' => 'value'];
-        $exception = MaskingOperationFailedException::fieldPathMaskingFailed('test.field', $object, 'Test');
+        $exception = MaskingOperationFailedException::fieldPathMaskingFailed(
+            'test.field',
+            $object,
+            'Test'
+        );
         $this->assertStringContainsString('value_preview: "stdClass"', $exception->getMessage());
         $this->assertStringNotContainsString('property', $exception->getMessage());
     }
@@ -208,7 +260,10 @@ class CustomExceptionsTest extends TestCase
     public function testExceptionHierarchy(): void
     {
         $baseException = new GdprProcessorException('Base exception');
-        $regexException = InvalidRegexPatternException::forPattern(TestConstants::PATTERN_TEST, 'Invalid');
+        $regexException = InvalidRegexPatternException::forPattern(
+            TestConstants::PATTERN_TEST,
+            'Invalid'
+        );
         $maskingException = MaskingOperationFailedException::regexMaskingFailed(
             TestConstants::PATTERN_TEST,
             'input',

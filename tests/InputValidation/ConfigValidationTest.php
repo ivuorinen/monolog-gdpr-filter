@@ -52,7 +52,11 @@ class ConfigValidationTest extends TestCase
         ];
 
         foreach ($requiredKeys as $key) {
-            $this->assertArrayHasKey($key, $config, sprintf("Configuration should have '%s' key", $key));
+            $this->assertArrayHasKey(
+                $key,
+                $config,
+                sprintf("Configuration should have '%s' key", $key)
+            );
         }
     }
 
@@ -61,7 +65,10 @@ class ConfigValidationTest extends TestCase
     {
         $config = $this->shippedConfig();
 
-        $this->assertFalse($config['auto_register'], 'auto_register should default to false for security');
+        $this->assertFalse(
+            $config['auto_register'],
+            'auto_register should default to false for security'
+        );
     }
 
     #[Test]
@@ -86,7 +93,10 @@ class ConfigValidationTest extends TestCase
             $this->assertSame(
                 $expectedResult,
                 $config['auto_register'],
-                sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
+                sprintf(
+                    TestConstants::TEMPLATE_ENV_VALUE_RESULT,
+                    $envValue
+                ) . ($expectedResult ? 'true' : 'false')
             );
         }
     }
@@ -133,7 +143,10 @@ class ConfigValidationTest extends TestCase
             $this->assertSame(
                 $expectedResult,
                 $config['audit_logging']['enabled'],
-                sprintf(TestConstants::TEMPLATE_ENV_VALUE_RESULT, $envValue) . ($expectedResult ? 'true' : 'false')
+                sprintf(
+                    TestConstants::TEMPLATE_ENV_VALUE_RESULT,
+                    $envValue
+                ) . ($expectedResult ? 'true' : 'false')
             );
         }
     }

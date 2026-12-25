@@ -88,8 +88,11 @@ class GdprTestPatternCommand extends Command
     /**
      * Display the test header with pattern information.
      */
-    private function displayTestHeader(string $pattern, string $replacement, string $testString): void
-    {
+    private function displayTestHeader(
+        string $pattern,
+        string $replacement,
+        string $testString
+    ): void {
         $this->info('Testing GDPR Pattern');
         $this->line('====================');
         $this->line('Pattern: ' . $pattern);
@@ -124,8 +127,11 @@ class GdprTestPatternCommand extends Command
      *
      * @return 0|1
      */
-    private function executePatternTest(string $pattern, string $replacement, string $testString): int
-    {
+    private function executePatternTest(
+        string $pattern,
+        string $replacement,
+        string $testString
+    ): int {
         $this->info('Testing pattern match...');
 
         try {
