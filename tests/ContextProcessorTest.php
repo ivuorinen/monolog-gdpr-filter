@@ -45,7 +45,10 @@ final class ContextProcessorTest extends TestCase
         ]);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame([TestConstants::CONTEXT_EMAIL], $processed);
+        $this->assertSame(
+            [TestConstants::CONTEXT_EMAIL => [[TestConstants::CONTEXT_EMAIL]]],
+            $processed
+        );
         $this->assertSame('***@example.com', $accessor->get(TestConstants::CONTEXT_EMAIL));
     }
 
@@ -62,7 +65,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['secret' => 'confidential', 'public' => 'data']);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame(['secret'], $processed);
+        $this->assertSame(['secret' => [['secret']]], $processed);
         $this->assertFalse($accessor->has('secret'));
         $this->assertTrue($accessor->has('public'));
     }
@@ -84,7 +87,10 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor([TestConstants::CONTEXT_PASSWORD => 'secret123']);
         $processed = $processor->maskFieldPaths($accessor);
 
-        $this->assertSame([TestConstants::CONTEXT_PASSWORD], $processed);
+        $this->assertSame(
+            [TestConstants::CONTEXT_PASSWORD => [[TestConstants::CONTEXT_PASSWORD]]],
+            $processed
+        );
         $this->assertSame(
             TestConstants::MASK_REDACTED_BRACKETS,
             $accessor->get(TestConstants::CONTEXT_PASSWORD)
@@ -186,7 +192,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['name' => 'john']);
         $processed = $processor->processCustomCallbacks($accessor);
 
-        $this->assertSame(['name'], $processed);
+        $this->assertSame(['name' => [['name']]], $processed);
         $this->assertSame('JOHN', $accessor->get('name'));
     }
 
@@ -238,7 +244,7 @@ final class ContextProcessorTest extends TestCase
         $accessor = new DotArrayAccessor(['field' => 'value']);
         $processed = $processor->processCustomCallbacks($accessor);
 
-        $this->assertSame(['field'], $processed);
+        $this->assertSame(['field' => [['field']]], $processed);
         // The field was meant to be masked, so its value must not survive the exception
         $this->assertSame(MaskConstants::MASK_REDACTED, $accessor->get('field'));
         // Should log the error
@@ -462,5 +468,41 @@ final class ContextProcessorTest extends TestCase
 
         $entry = ['field_callback_error', 'Callback failed: db password=***'];
         $this->assertSame([$entry, $entry], $audit);
+    }
+
+    /**
+     * Each rule copied the whole context: 100 rules and 10,000 keys took 82 ms.
+     */
+    public function testTheCostOfARuleDoesNotDependOnTheSizeOfTheContext(): void
+    {
+        $rules = [];
+        $context = array_fill_keys(range(1000, 101000), 1);
+        for ($i = 0; $i < 200; $i++) {
+            $rules["field$i"] = FieldMaskConfig::replace('[X]');
+            $context["field$i"] = 'x';
+        }
+
+        $accessor = new DotArrayAccessor($context);
+        $processor = new ContextProcessor($rules, [], null, strval(...));
+
+        $start = microtime(true);
+        $this->assertCount(200, $processor->maskFieldPaths($accessor));
+        // Took more than a second with a copy per rule
+        $this->assertLessThan(0.5, microtime(true) - $start);
+        $this->assertSame('[X]', $accessor->get('field199'));
+    }
+
+    /**
+     * A list with malformed text has no JSON form. The rule then masks an empty text.
+     */
+    public function testAListThatCannotBeEncodedIsNotReturned(): void
+    {
+        $processor = new ContextProcessor([], [], null, static fn(string $val): string => $val);
+        $rule = FieldMaskConfig::regexMask(TestConstants::PATTERN_DIGITS, MaskConstants::MASK_CC);
+
+        $this->assertSame(
+            [TestConstants::DATA_MASKED => '', 'remove' => false],
+            $processor->maskValue('cards', ["1234 \xC3\x28"], $rule)
+        );
     }
 }

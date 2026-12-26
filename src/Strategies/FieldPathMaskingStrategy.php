@@ -143,9 +143,9 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
 
         try {
             /** @psalm-suppress ArgumentTypeCoercion - Pattern checked for null above */
-            $testResult = @preg_match($pattern, '');
-            return $testResult !== false;
+            return @preg_match($pattern, '') !== false;
         } catch (Throwable) {
+            // Some error handlers throw for a suppressed warning too
             return false;
         }
     }
@@ -275,10 +275,8 @@ class FieldPathMaskingStrategy extends AbstractMaskingStrategy
      */
     private function applyStaticReplacement(mixed $value, FieldMaskConfig $config): mixed
     {
-        $replacement = $config->getReplacement();
-        if ($replacement === null) {
-            return $value;
-        }
+        // A rule can be created without a replacement. The value was still meant to be masked.
+        $replacement = $config->getReplacement() ?? Mask::MASK_MASKED;
 
         // Try to preserve type if the replacement can be converted
         $result = $replacement;

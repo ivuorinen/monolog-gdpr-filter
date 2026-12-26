@@ -24,8 +24,15 @@ final class JsonMasker
      */
     private const string LARGE_INTEGER = "\0int:";
 
+    private const int ENCODE_FLAGS = JSON_UNESCAPED_SLASHES
+        | JSON_UNESCAPED_UNICODE
+        | JSON_PRESERVE_ZERO_FRACTION
+        | JSON_INVALID_UTF8_SUBSTITUTE;
+
     /**
      * @param callable(array<mixed>|string, int):(array<mixed>|string) $recursiveMaskCallback
+     *        Masks decoded data. Text is passed for JSON whose values are masked already. Masking
+     *        JSON inside that text again would double the work for every level of nesting
      * @param callable(string, mixed, mixed):void|null $auditLogger
      */
     public function __construct(
@@ -40,6 +47,18 @@ final class JsonMasker
     {
         if (strpbrk($message, '{[') === false) {
             return $message;
+        }
+
+        // Most messages hold one JSON document, alone or in other text. It needs no search for its
+        // end, which looks at every character and takes longer than decoding.
+        $start = strcspn($message, '{[');
+        $end = max((int) strrpos($message, '}'), (int) strrpos($message, ']')) + 1;
+        $candidate = substr($message, $start, max(0, $end - $start));
+
+        if (json_validate($candidate)) {
+            return substr($message, 0, $start)
+                . $this->processCandidate($candidate)
+                . substr($message, $end);
         }
 
         $ends = $this->findBalancedEnds($message, ['{' => '}', '[' => ']']);
@@ -156,7 +175,7 @@ final class JsonMasker
             if ($decoded !== null) {
                 $masked = ($this->recursiveMaskCallback)($decoded, 0);
                 if ($masked === $decoded) {
-                    return $this->maskCompactForm($potentialJson, $decoded);
+                    return $this->maskCompactForm($potentialJson);
                 }
 
                 $reEncoded = $this->encodePreservingEmptyObjects($masked, $potentialJson);
@@ -186,12 +205,10 @@ final class JsonMasker
      * Patterns that include a key are written for compact JSON. Spaces and escapes in the original
      * text hide a match, and a repeated key hides the earlier value from the decoded data. That
      * value cannot be checked, so only the last one is kept.
-     *
-     * @param array<mixed>|string $decoded
      */
-    private function maskCompactForm(string $json, array|string $decoded): string
+    private function maskCompactForm(string $json): string
     {
-        $compact = $this->encodePreservingEmptyObjects($decoded, $json);
+        $compact = $this->compact($json);
 
         if ($compact === false || $compact === $json) {
             return $json;
@@ -211,6 +228,21 @@ final class JsonMasker
         }
 
         return $masked;
+    }
+
+    /**
+     * Remove spaces, unnecessary escapes and repeated keys from JSON.
+     *
+     * PHP keeps {} and [] apart when it decodes objects as objects. Only a number that is too
+     * large for PHP, or a key that PHP does not accept as a property, needs the slower way.
+     */
+    private function compact(string $json): string|false
+    {
+        $data = preg_match('/\d{19}/', $json) === 1 ? null : json_decode($json);
+
+        return $data === null
+            ? $this->encodePreservingEmptyObjects((array) json_decode($json, true), $json)
+            : json_encode($data, self::ENCODE_FLAGS);
     }
 
     /**
@@ -249,10 +281,7 @@ final class JsonMasker
                 $data,
                 json_decode($originalJson, false, 512, JSON_BIGINT_AS_STRING)
             ),
-            JSON_UNESCAPED_SLASHES
-                | JSON_UNESCAPED_UNICODE
-                | JSON_PRESERVE_ZERO_FRACTION
-                | JSON_INVALID_UTF8_SUBSTITUTE
+            self::ENCODE_FLAGS
         );
 
         // Without the quotes, or a pattern such as /"account":\d+/ would miss the number

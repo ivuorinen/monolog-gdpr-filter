@@ -86,13 +86,18 @@ The processor masks the message, the context and the `extra` data of a record.
 | Strings, also inside nested arrays | All patterns apply                                                       |
 | JSON inside a message              | Decoded, masked, encoded again; left as written when nothing is masked   |
 | Exceptions                         | Replaced by a copy of the same class with a masked message, no arguments |
-| Other objects                      | Masked in the form in which Monolog writes them                          |
+| Other objects                      | Masked in the form in which Monolog writes them; see the note below      |
 | Dates and enums                    | Not changed                                                              |
 | Integers, floats and booleans      | Not checked against patterns; use a field path, callback or type mask    |
 | Array keys                         | Not masked; do not use personal data as a key                            |
 | Data nested deeper than `maxDepth` | Replaced with `***REDACTED***`, because it was not checked               |
 | A value that a pattern fails on    | Replaced with `***REDACTED***`, for example at the PCRE backtrack limit  |
 | A field whose callback throws      | Replaced with the value of its replace rule, or with `***REDACTED***`    |
+
+An object without anything to mask is passed on as it is, and Monolog reads it again when it writes the
+record. `FingersCrossedHandler` and `BufferHandler` write later. If the object has other content by then,
+personal data in it is **not** masked. Log `$user->toArray()` or single values with these handlers, and
+for objects that return something else each time they are read.
 
 Monolog runs the processor that was added last first. Add this processor **before** processors that
 add data, such as `WebProcessor`, so that it runs after them:
@@ -254,6 +259,8 @@ $processor = new GdprProcessor(
     ]
 );
 ```
+
+A field path or callback decides about its own field, so type masks do not apply to that field.
 
 ### Rate-Limited Audit Logging
 
@@ -455,18 +462,22 @@ cannot run the hooks. See the [plugin guide](docs/plugin-development.md).
 | Passports     | `A` followed by 6 digits only                                                            |
 | Financial     | Credit cards (Visa, Mastercard, Amex, Diners, 16 digits), IBAN of the registry countries |
 | Bank accounts | UK sort code + account, Canadian transit + account                                       |
-| Contact       | Email addresses, phone numbers with `+` and country code                                 |
+| Contact       | Email addresses, also with `%40`; phone numbers with `+` or `%2B` and country code       |
 | Technical     | IPv4, IPv6, MAC addresses, Bearer tokens, `sk_live_`/`sk_test_` keys                     |
 | API keys      | A whole value of 20 or more letters, digits, `-` and `_`                                 |
 | Health        | US Medicare in the form 3-2-4, European Health Insurance Card (EHIC) in groups           |
-| Dates         | `YYYY-MM-DD` and `DD/MM/YYYY` from 1900 to 2099, birth date or not                       |
+| Dates         | `YYYY-MM-DD` and `DD/MM/YYYY` from 1900 to 2099, also with the time 00:00:00             |
 | Vehicles      | 2-3 letters with 3-4 digits, in both orders                                              |
 
 They do **not** detect names, postal addresses, phone numbers without a country code, or national
 identifiers that are not in the table. Use field paths for those.
 
+Every date in these forms is masked, birth date or not. A timestamp with another time, such as
+`1980-05-12T14:30:00Z`, stays readable. Use a field path for birth dates that are stored with a time.
+
 Patterns are boundary-anchored, so they match a sensitive value whether it is the whole
-field value or embedded in a longer log message. The one exception is the generic
+field value or embedded in a longer log message. For most of them, a letter or a digit directly next
+to the value prevents the match, and an underscore does not. The one exception is the generic
 API-key heuristic (`[A-Za-z0-9\-_]{20,}`), which stays whole-value anchored — unanchored
 it would match ordinary long words in a message.
 
@@ -496,9 +507,9 @@ call them — you wire them up yourself:
 - `CallbackMaskingStrategy::hash()` accepts a secret `key`. Without one, anybody can hash all possible
   identity codes and compare the results.
 
-`GdprProcessor` and `StrategyManager` are held to identical output by
-`tests/RegressionTests/MaskingPathParityTest.php`; if you switch between them, that test
-is the contract.
+`GdprProcessor` and `StrategyManager` give the same output for strings, which
+`tests/RegressionTests/MaskingPathParityTest.php` checks. They differ for numbers: the strategies also
+apply patterns to integers and floats, while the processor needs a field path, callback or type mask.
 
 ## Performance Considerations
 

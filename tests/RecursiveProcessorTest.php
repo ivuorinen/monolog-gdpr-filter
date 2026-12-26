@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
+use Ivuorinen\MonologGdprFilter\HandledFields;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -197,5 +199,43 @@ final class RecursiveProcessorTest extends TestCase
 
         $this->assertSame($data, $processor->processContext($data));
         $this->assertSame(1, $calls);
+    }
+
+    /**
+     * Each handled field copied the list of all others: 20,000 fields took 1.5 seconds.
+     */
+    public function testTheCostOfAHandledFieldDoesNotDependOnTheNumberOfOthers(): void
+    {
+        $fields = array_fill(0, 20000, 7);
+        $places = [];
+        foreach (array_keys($fields) as $key) {
+            $places[] = [(string) $key];
+            $places[] = ['user', (string) $key];
+        }
+
+        $processor = new RecursiveProcessor(
+            strval(...),
+            new DataTypeMasker(['integer' => '0']),
+            null,
+            100
+        );
+        $context = $fields + ['user' => $fields];
+        $accessor = new DotArrayAccessor($context);
+
+        // The time of this process only, because other programs can slow down the test
+        $cpuTime = static function (): float {
+            $usage = (array) getrusage();
+
+            return (float) $usage['ru_utime.tv_sec'] + (float) $usage['ru_utime.tv_usec'] / 1e6;
+        };
+
+        $start = $cpuTime();
+        $handled = HandledFields::from($context, $accessor, $places);
+        $this->assertLessThan(0.75, $cpuTime() - $start);
+
+        $this->assertSame(
+            $context + ['other' => 0],
+            $processor->processContext($context + ['other' => 7], $handled)
+        );
     }
 }

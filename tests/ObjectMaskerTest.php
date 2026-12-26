@@ -7,6 +7,8 @@ namespace Tests;
 use ArrayObject;
 use DateTimeImmutable;
 use Error;
+use Fiber;
+use FiberError;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -106,10 +108,15 @@ final class ObjectMaskerTest extends TestCase
 
     public function testObjectsWithoutSensitiveDataKeepTheirIdentity(): void
     {
+        // An exception with recorded arguments is always replaced
+        $ignoreArguments = (string) ini_set('zend.exception_ignore_args', '1');
+        $exception = new RuntimeException('Connection refused');
+        ini_set('zend.exception_ignore_args', $ignoreArguments);
+
         $objects = [
             new DateTimeImmutable(TestConstants::DOB),
             Level::Info,
-            new RuntimeException('Connection refused'),
+            $exception,
             new ArrayObject(['a' => 1]),
             (object) ['a' => 1.0],
             strlen(...),
@@ -199,5 +206,43 @@ final class ObjectMaskerTest extends TestCase
 
         $this->assertInstanceOf(stdClass::class, $masked);
         $this->assertSame(MaskConstants::MASK_EMAIL, $masked->email ?? null);
+    }
+
+    /**
+     * PHP does not create a copy of this exception. Its data is written in place of the exception.
+     */
+    public function testAnExceptionThatCannotBeCopiedIsReplacedByItsMaskedData(): void
+    {
+        $error = null;
+        try {
+            new Fiber(static fn(): int => 1)->resume();
+        } catch (FiberError $error) {
+            // PHP itself has to create it
+        }
+
+        $this->assertInstanceOf(FiberError::class, $error);
+        $processor = new GdprProcessor(['/fiber/' => MaskConstants::MASK_GENERIC]);
+        $masked = $processor($this->createLogRecord(context: ['value' => $error]));
+
+        $this->assertSame([
+            'class' => FiberError::class,
+            TestConstants::FIELD_MESSAGE => 'Cannot resume a ' . MaskConstants::MASK_GENERIC
+                . ' that is not suspended',
+            'code' => 0,
+            'file' => __FILE__ . ':' . $error->getLine(),
+        ], $masked->context['value']);
+    }
+
+    public function testAnObjectThatIsWrittenAsANumberIsKept(): void
+    {
+        $object = new class implements JsonSerializable {
+            #[\Override]
+            public function jsonSerialize(): int
+            {
+                return 5;
+            }
+        };
+
+        $this->assertSame($object, $this->mask($object));
     }
 }

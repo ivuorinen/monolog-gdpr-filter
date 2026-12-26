@@ -10,6 +10,8 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
 use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
 use Ivuorinen\MonologGdprFilter\Strategies\StrategyManager;
+use DateTimeImmutable;
+use JsonSerializable;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -502,5 +504,45 @@ final class RegexMaskingStrategyTest extends TestCase
         $masked = $strategy->mask("1234 \xC3", 'card', $this->createLogRecord());
 
         $this->assertSame(MaskConstants::MASK_CC . ' ?', $masked);
+    }
+
+    /**
+     * @return array<string, array{mixed, mixed}>
+     */
+    public static function objectProvider(): array
+    {
+        $ssn = TestConstants::SSN_US;
+        $mask = TestConstants::MASK_SSN_PATTERN;
+        $date = new DateTimeImmutable();
+        $text = new class implements JsonSerializable {
+            #[\Override]
+            public function jsonSerialize(): string
+            {
+                return TestConstants::SSN_US;
+            }
+        };
+
+        return [
+            'stdClass' => [(object) ['ssn' => $ssn], (object) ['ssn' => $mask]],
+            'other class' => [new class ($ssn) {
+                public function __construct(
+                    public string $ssn
+                ) {}
+            }, (object) ['ssn' => $mask]],
+            'text' => [$text, $mask],
+            'list' => [[$text, null, true, 1.5, $date], [$mask, null, true, 1.5, $date]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('objectProvider')]
+    public function objectsAreMaskedByWhatTheyWrite(mixed $value, mixed $expected): void
+    {
+        $strategy = new RegexMaskingStrategy([
+            TestConstants::PATTERN_SSN_FORMAT => TestConstants::MASK_SSN_PATTERN,
+        ]);
+
+        $this->assertTrue($strategy->shouldApply($value, 'field', $this->logRecord));
+        $this->assertEquals($expected, $strategy->mask($value, 'field', $this->logRecord));
     }
 }

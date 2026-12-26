@@ -43,26 +43,15 @@ class RecursiveProcessor
      * Mask a whole context, leaving out the fields that a rule or callback already handled.
      *
      * @param array<mixed> $context
-     * @param list<string> $handledPaths Dot-notation paths that must keep their current value
+     * @param HandledFields|null $handled The fields that must keep their current value
      * @param string $root Prefix for the paths in audit entries
      * @return array<mixed>
      */
     public function processContext(
         array $context,
-        array $handledPaths = [],
+        ?HandledFields $handled = null,
         string $root = ''
     ): array {
-        $handled = [];
-        foreach ($handledPaths as $path) {
-            $handled[$path] = true;
-
-            // Mark the parents too, so that an array mask does not replace the handled field.
-            for ($end = strrpos($path, '.'); $end !== false; $end = strrpos($path, '.')) {
-                $path = substr($path, 0, $end);
-                $handled[$path] ??= false;
-            }
-        }
-
         return $this->maskItems($context, 0, $root, $handled);
     }
 
@@ -79,7 +68,7 @@ class RecursiveProcessor
             return ($this->regexProcessor)($data);
         }
 
-        return $this->maskItems($data, $currentDepth, null, []);
+        return $this->maskItems($data, $currentDepth, null, null);
     }
 
     /**
@@ -93,11 +82,15 @@ class RecursiveProcessor
      *
      * @param array<mixed> $data
      * @param string|null $path Null when the position in the record is unknown, as in JSON text
-     * @param array<bool> $handled Path => true for a handled field, false for one of its parents
+     * @param HandledFields|null $handled The handled fields inside the array
      * @return array<mixed>
      */
-    private function maskItems(array $data, int $depth, ?string $path, array $handled): array
-    {
+    private function maskItems(
+        array $data,
+        int $depth,
+        ?string $path,
+        ?HandledFields $handled
+    ): array {
         if ($data === []) {
             return $data;
         }
@@ -120,9 +113,10 @@ class RecursiveProcessor
                 default => $path . '.' . $key,
             };
 
-            $masked[$key] = $handled[$itemPath ?? ''] ?? false
-                ? $value
-                : $this->maskValue($value, $depth, $itemPath, $handled);
+            $field = $handled?->at($key);
+            $masked[$key] = $field?->isFinal() === true
+                ? $field->value()
+                : $this->maskValue($value, $depth, $itemPath, $field);
         }
 
         return $masked;
@@ -131,10 +125,14 @@ class RecursiveProcessor
     /**
      * Mask one value according to its type.
      *
-     * @param array<bool> $handled
+     * @param HandledFields|null $handled The handled fields inside the value
      */
-    private function maskValue(mixed $value, int $depth, ?string $path, array $handled): mixed
-    {
+    private function maskValue(
+        mixed $value,
+        int $depth,
+        ?string $path,
+        ?HandledFields $handled
+    ): mixed {
         return match (true) {
             is_string($value) => $this->maskString($value, $path),
             is_array($value) => $this->maskArray($value, $depth, $path, $handled),
@@ -142,7 +140,7 @@ class RecursiveProcessor
                 $this->objectMasker->mask(
                     $value,
                     fn(string $text): string => $this->maskString($text, $path),
-                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, [])
+                    fn(array $items): array => $this->maskItems($items, $depth + 1, $path, $handled)
                 ),
             default => $this->maskByType($value, $path),
         };
@@ -172,20 +170,23 @@ class RecursiveProcessor
      * made the "recursive" mask visit every unchanged level twice, doubling the work per level.
      *
      * @param array<mixed> $value
-     * @param array<bool> $handled
+     * @param HandledFields|null $handled The handled fields inside the array
      * @return array<mixed>
      */
-    private function maskArray(array $value, int $depth, ?string $path, array $handled): array
-    {
-        if (isset($handled[$path ?? '']) || !$this->dataTypeMasker->hasMaskFor($value)) {
+    private function maskArray(
+        array $value,
+        int $depth,
+        ?string $path,
+        ?HandledFields $handled
+    ): array {
+        if ($handled?->isKept() === true || !$this->dataTypeMasker->hasMaskFor($value)) {
             return $this->maskItems($value, $depth + 1, $path, $handled);
         }
 
         $masked = $this->dataTypeMasker->applyMasking(
             $value,
-            fn(array|string $data, int $nextDepth = 0): array|string => is_string($data)
-                ? $this->maskString($data, $path)
-                : $this->maskItems($data, $nextDepth, $path, $handled),
+            fn(array $items, int $nextDepth = 0): array =>
+                $this->maskItems($items, $nextDepth, $path, $handled),
             $depth
         );
 

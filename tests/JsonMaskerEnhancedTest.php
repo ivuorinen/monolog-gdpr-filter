@@ -161,4 +161,21 @@ final class JsonMaskerEnhancedTest extends TestCase
 
         $this->assertSame($message, $result);
     }
+
+    /**
+     * The new list must not be compared with the characters of the old text.
+     */
+    public function testTheRestKeepsItsFormWhenTextIsReplacedByAList(): void
+    {
+        $masker = new JsonMasker(
+            static fn(array|string $data): array|string => is_array($data)
+                ? array_replace($data, ['tags' => [1.0, MaskConstants::MASK_GENERIC]])
+                : $data
+        );
+
+        $this->assertSame(
+            '{"tags":[1.0,"' . MaskConstants::MASK_GENERIC . '"],"meta":{}}',
+            $masker->processMessage('{"tags":"1,2","meta":{}}')
+        );
+    }
 }

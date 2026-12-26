@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CallbackMaskingStrategy` with `constant()`, `hash()` and `partial()`
 - Laravel package discovery registers the service provider and the `Gdpr` alias
 - Optional secret `key` for `CallbackMaskingStrategy::hash()`, which uses HMAC when it is set
+- `GdprProcessor::logMasked()` logs a context that was masked before, without running callbacks twice
 - **Phase 6: Code Quality & Architecture ✅ COMPLETED (2025-07-29)**:
   - **Custom Exception Classes**: Comprehensive exception hierarchy with rich context and error reporting
     - `GdprProcessorException` - Base exception with context support for key-value error reporting
@@ -116,8 +117,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RateLimitedAuditLogger::isOperationAllowed()` only asks and no longer uses the budget
 - `StreamingProcessor` masks and keeps the other fields of a record. Field paths and callbacks apply to
   them too
-- `StreamingProcessor` writes one `streaming.processed` audit entry per chunk, with the size of the
-  chunk and the number of masked records, instead of one entry per record
+- `StreamingProcessor` returns each record before it reads the next one. It writes one
+  `streaming.processed` audit entry per chunk, with the number of records that were read and masked,
+  instead of one entry per record. An exception from its audit logger no longer stops the stream
+- The default patterns have a different text, which is their key in the array. Code that removes or
+  replaces one by its key has to look for the mask instead, for example with `array_search()`
+- An exception from a hook of a plugin no longer reaches the application. The message or context of
+  that hook is replaced with `***REDACTED***`, and the audit logger receives a `plugin_error` entry
 - JSON in a message is left as written when nothing in it is masked and no key occurs twice. Integers
   that are too large for PHP keep their digits
 - A pattern that can take exponential time triggers a deprecation notice. The next major version will
@@ -160,6 +166,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ErrorContext` and `SecuritySanitizer` missed credentials in JSON, `var_export` and URL-encoded text,
   and keys named `secret`, `private_key`, `access_key`, `auth_key` or `encryption_key`
 - A message with thousands of opening brackets blocked the process for seconds
+- JSON inside JSON strings took twice as long for every level of nesting
+- The default patterns missed values next to an underscore or an escaped line break, typographic
+  hyphens and no-break spaces, email addresses with letters such as `ö` or with `%40`, phone numbers
+  with parentheses, dots or slashes, IBANs, national insurance numbers and Bearer tokens in another
+  letter case, birth dates with the time 00:00:00, and IPv6 addresses before a colon
+- The result of the default patterns depended on the locale of the process
+- Field paths and callbacks did not reach into objects, nor to keys with a dot below the first level.
+  They now decide about these fields as well, so a data type mask no longer applies to such a field
+- An exception kept the arguments of its trace when its message was harmless
+- `StrategyManager` returned the original value for a replace rule without a replacement
 - **Phase 6: Enhanced Security (2025-07-29)**:
   - **ReDoS Protection**: Enhanced regular expression denial of service detection in InvalidRegexPatternException
   - **Type Safety**: Improved parameter validation and type coercion safety
@@ -189,6 +205,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ReDoS check rejected safe patterns, for example with possessive quantifiers or bracket delimiters
 - Field paths and callbacks changed arrays of the application when a context contained references
 - Masking an array type recursively took exponential time
+- The time for a field path depended on the size of the whole context
+- Laravel: a callback ran twice for the entries of `GdprLogMiddleware` when the channel used the same
+  processor, so one user got two pseudonyms
+- A pattern that can be slow was rejected as "Invalid regex pattern syntax"
 - **Phase 6: Code Quality Fixes (2025-07-29)**:
   - Fixed 287 PHPCS formatting and style issues
   - Resolved Psalm type coercion warnings and parameter type issues

@@ -215,4 +215,18 @@ class PatternValidatorTest extends TestCase
     {
         $this->assertFalse((new PatternValidator())->validate(''));
     }
+
+    /**
+     * An author who reads "invalid syntax" about a correct pattern looks for the wrong mistake.
+     */
+    public function testTheReasonForARefusalTellsSlowFromInvalid(): void
+    {
+        $validator = new PatternValidator();
+
+        $this->assertSame('Invalid regex pattern syntax', $validator->describeProblem('/[/'));
+        $this->assertStringStartsWith(
+            'The pattern can be slow.',
+            $validator->describeProblem(TestConstants::PATTERN_REDOS_VULNERABLE)
+        );
+    }
 }

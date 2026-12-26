@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace Tests\Laravel;
 
+use ArrayAccess;
+use Illuminate\Console\Application as Artisan;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Log;
+use Ivuorinen\MonologGdprFilter\Exceptions\ServiceRegistrationException;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\Laravel\Facades\Gdpr;
 use Ivuorinen\MonologGdprFilter\Laravel\GdprServiceProvider;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Tests\TestConstants;
 
@@ -24,6 +31,8 @@ use Tests\TestConstants;
  * The provider is judged by what a channel writes, not by which methods it calls.
  */
 #[CoversClass(GdprServiceProvider::class)]
+#[CoversClass(Gdpr::class)]
+#[CoversClass(ServiceRegistrationException::class)]
 final class GdprServiceProviderTest extends TestCase
 {
     use ShippedConfig;
@@ -31,8 +40,10 @@ final class GdprServiceProviderTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        // Facades keep their instances in static state, which would leak into other tests
+        // Laravel keeps these in static state, which would leak into other tests
         Facade::clearResolvedInstances();
+        Facade::setFacadeApplication(null);
+        Artisan::forgetBootstrappers();
         parent::tearDown();
     }
 
@@ -48,7 +59,8 @@ final class GdprServiceProviderTest extends TestCase
     private function bootProvider(
         array $gdpr,
         SpyLogManager $log,
-        array $definedChannels = []
+        array $definedChannels = [],
+        bool $inConsole = false
     ): Container {
         $container = new Container();
         $container->instance('log', $log);
@@ -61,11 +73,13 @@ final class GdprServiceProviderTest extends TestCase
         $application = $this->createStubForIntersectionOfInterfaces([
             Application::class,
             CachesConfiguration::class,
+            ArrayAccess::class,
         ]);
         $application->method('configurationIsCached')->willReturn(true);
         $application->method('configPath')->willReturnArgument(0);
-        $application->method('runningInConsole')->willReturn(false);
+        $application->method('runningInConsole')->willReturn($inConsole);
         $application->method('make')->willReturnCallback($container->make(...));
+        $application->method('offsetGet')->willReturnCallback($container->make(...));
         $application->method('singleton')->willReturnCallback($container->singleton(...));
         $application->method('alias')->willReturnCallback($container->alias(...));
 
@@ -73,6 +87,7 @@ final class GdprServiceProviderTest extends TestCase
         $provider = new GdprServiceProvider($application);
         $provider->register();
         $provider->boot();
+        Facade::setFacadeApplication($application);
 
         return $container;
     }
@@ -255,5 +270,49 @@ final class GdprServiceProviderTest extends TestCase
             'Jane',
             serialize($handler->getRecords()[0]->toArray())
         );
+    }
+
+    /**
+     * A driver of another package can return any PSR-3 logger, which has no processors.
+     */
+    public function testAChannelThatIsNotMonologIsReportedOnce(): void
+    {
+        $log = new SpyLogManager(['custom' => new NullLogger()]);
+
+        $this->bootProvider(
+            ['auto_register' => true, 'channels' => ['custom']],
+            $log,
+            ['custom']
+        );
+
+        $this->assertCount(1, $log->records);
+        $message = $log->records[0][TestConstants::FIELD_MESSAGE];
+        $this->assertStringContainsString('The channel is not a Monolog logger', $message);
+        $this->assertSame(1, substr_count($message, "channel 'custom'"));
+    }
+
+    public function testTheFacadeUsesTheRegisteredProcessor(): void
+    {
+        $this->bootProvider($this->shippedConfig(), new SpyLogManager());
+
+        $this->assertSame(
+            'mail ' . MaskConstants::MASK_EMAIL,
+            Gdpr::regExpMessage('mail ' . TestConstants::EMAIL_TEST)
+        );
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTheCommandsAreOnlyAddedInTheConsole(bool $inConsole): void
+    {
+        $container = $this->bootProvider(
+            $this->shippedConfig(),
+            new SpyLogManager(),
+            inConsole: $inConsole
+        );
+        $artisan = new Artisan($container, new Dispatcher($container), '1');
+
+        $this->assertSame($inConsole, $artisan->has('gdpr:debug'));
+        $this->assertSame($inConsole, $artisan->has('gdpr:test-pattern'));
     }
 }

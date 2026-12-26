@@ -11,6 +11,7 @@ use Closure;
 use Throwable;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
+use ReflectionReference;
 
 /**
  * GdprProcessor is a Monolog processor that masks sensitive information in log messages
@@ -23,6 +24,14 @@ use Monolog\Processor\ProcessorInterface;
 class GdprProcessor implements ProcessorInterface
 {
     private readonly MaskingOrchestrator $orchestrator;
+
+    /**
+     * The fixed items of a context that is being logged after this processor has masked it, each
+     * with the ID of the reference that marks it. See logMasked().
+     *
+     * @var array<array-key, array{mixed, string|null}>
+     */
+    private array $maskedItems = [];
 
     /**
      * @param array<string,string> $patterns Regex pattern => replacement
@@ -42,7 +51,7 @@ class GdprProcessor implements ProcessorInterface
         array $fieldPaths = [],
         array $customCallbacks = [],
         $auditLogger = null,
-        int $maxDepth = 100,
+        private readonly int $maxDepth = 100,
         array $dataTypeMasks = [],
         private readonly array $conditionalRules = []
     ) {
@@ -168,17 +177,113 @@ class GdprProcessor implements ProcessorInterface
         }
 
         // Delegate to orchestrator
-        $result = $this->orchestrator->process($record->message, $record->context);
+        $masked = $this->alreadyMasked($record->context);
+        $result = $this->orchestrator->process(
+            $record->message,
+            array_diff_key($record->context, $masked)
+        );
+
+        $context = $result['context'] + $masked;
 
         return $record->with(
             message: $result['message'],
-            context: $result['context'],
+            // In the order of the record, so that a list stays a list
+            context: array_replace(array_intersect_key($record->context, $context), $context),
             extra: $this->orchestrator->getRecursiveProcessor()->processContext(
                 $record->extra,
-                [],
-                'extra'
+                root: 'extra'
             )
         );
+    }
+
+    /**
+     * Log a context that this processor has masked before.
+     *
+     * The channel often runs the same processor. A callback would then get its own result, and one
+     * that hashes would give the same user two pseudonyms. Values that change on the way to the
+     * channel, or that are added there, are masked as usual. So are values with an object or a
+     * reference, because their content can change without a trace. GdprLogMiddleware logs this way.
+     *
+     * The items that $log receives are references. This marks them, because a pseudonym can equal
+     * the real value in another entry that is written in the meantime. A copy of the context keeps
+     * the marks. When they are lost, the values are only masked again.
+     *
+     * @param array<array-key, mixed> $context
+     * @param callable(array<array-key, mixed>): void $log Writes the entry with the given context
+     */
+    public function logMasked(array $context, callable $log): void
+    {
+        $previous = $this->maskedItems;
+        $marked = [];
+
+        foreach ($context as $key => $value) {
+            if (self::isFixed($context, $key, $this->maxDepth)) {
+                $marked[$key] = $value;
+                $context[$key] = &$marked[$key];
+                $this->maskedItems[$key] = [$value, self::referenceId($context, $key)];
+            }
+        }
+
+        try {
+            $log($context);
+        } finally {
+            $this->maskedItems = $previous;
+        }
+    }
+
+    /**
+     * Get the items of a context that came from logMasked() and are still the same.
+     *
+     * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
+     */
+    private function alreadyMasked(array $context): array
+    {
+        $masked = [];
+
+        foreach ($this->maskedItems as $key => [$value, $id]) {
+            if (
+                array_key_exists($key, $context)
+                && $context[$key] === $value
+                && self::referenceId($context, $key) === $id
+            ) {
+                $masked[$key] = $value;
+            }
+        }
+
+        return $masked;
+    }
+
+    /**
+     * Check that an item cannot change from outside: it holds no object and no reference.
+     *
+     * An array below the depth limit is no result of this processor. It is not searched, because
+     * thousands of levels would crash PHP.
+     *
+     * @param array<array-key, mixed> $items
+     */
+    private static function isFixed(array $items, int|string $key, int $levels): bool
+    {
+        $value = $items[$key];
+
+        if (is_object($value) || self::referenceId($items, $key) !== null) {
+            return false;
+        }
+
+        return !is_array($value) || $levels > 0 && array_all(
+            array_keys($value),
+            static fn(int|string $inner): bool => self::isFixed($value, $inner, $levels - 1)
+        );
+    }
+
+    /**
+     * Get the ID that all copies of a reference share, or null when the item is none.
+     *
+     * @param array<array-key, mixed> $items
+     */
+    private static function referenceId(array $items, int|string $key): ?string
+    {
+        return ReflectionReference::fromArrayElement($items, $key)?->getId();
     }
 
     /**
@@ -221,8 +326,7 @@ class GdprProcessor implements ProcessorInterface
     }
 
     /**
-     * Mask a string using all regex patterns with optimized caching and batch processing.
-     * Also handles JSON strings within the message.
+     * Mask the JSON inside a string and then the whole string with all patterns.
      */
     public function regExpMessage(string $message = ''): string
     {
@@ -230,8 +334,8 @@ class GdprProcessor implements ProcessorInterface
     }
 
     /**
-     * Recursively mask all string values in an array using regex patterns with depth limiting
-     * and memory-efficient processing for large nested structures.
+     * Mask all strings in an array with the patterns. What lies below the maximum depth is
+     * replaced.
      *
      * @param array<mixed>|string $data
      * @param int $currentDepth Current recursion depth
@@ -246,8 +350,8 @@ class GdprProcessor implements ProcessorInterface
      * Mask a string using all regex patterns.
      *
      * Delegates to the orchestrator so there is a single pattern-application
-     * implementation: patterns are applied one at a time, so a single failing
-     * pattern cannot void the masking performed by the others.
+     * implementation, in which a failing pattern cannot void the masking performed by the
+     * others. JSON inside the string is not decoded.
      */
     public function maskMessage(string $value = ''): string
     {

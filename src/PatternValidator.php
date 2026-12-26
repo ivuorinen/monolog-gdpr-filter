@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
-use Error;
 use Ivuorinen\MonologGdprFilter\Exceptions\InvalidRegexPatternException;
 
 /**
@@ -106,6 +105,22 @@ final class PatternValidator
     }
 
     /**
+     * Say why validate() refuses a pattern.
+     *
+     * Many patterns that can be slow are correct otherwise. Their author needs to know what to
+     * change, not to look for a syntax error.
+     */
+    public function describeProblem(string $pattern): string
+    {
+        if (!$this->testPatternCompilation($pattern) || !$this->checkDangerousPattern($pattern)) {
+            return 'Invalid regex pattern syntax';
+        }
+
+        return 'The pattern can be slow. Replace * and + by a limit such as {0,200}, or add a + to '
+            . 'make them possessive';
+    }
+
+    /**
      * Validate all patterns for security before use.
      *
      * @param array<string, string> $patterns
@@ -190,10 +205,7 @@ final class PatternValidator
 
         try {
             /** @psalm-suppress ArgumentTypeCoercion */
-            $result = preg_match($pattern, '');
-            return $result !== false;
-        } catch (Error) {
-            return false;
+            return preg_match($pattern, '') !== false;
         } finally {
             restore_error_handler();
         }

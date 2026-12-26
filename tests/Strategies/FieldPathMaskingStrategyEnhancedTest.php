@@ -44,10 +44,10 @@ final class FieldPathMaskingStrategyEnhancedTest extends TestCase
 
         $record = $this->createLogRecord('Test');
 
-        // Should return original value when replacement is null
+        // The field was meant to be masked, so the original value must not come back
         $result = $strategy->mask('original', 'field', $record);
 
-        $this->assertSame('original', $result);
+        $this->assertSame(Mask::MASK_MASKED, $result);
     }
 
     public function testApplyStaticReplacementPreservesStringTypeWhenNotNumeric(): void

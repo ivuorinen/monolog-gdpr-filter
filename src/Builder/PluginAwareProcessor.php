@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Builder;
 
+use Closure;
 use Ivuorinen\MonologGdprFilter\Contracts\MaskingPluginInterface;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
+use Throwable;
 
 /**
  * Wrapper that adds plugin hook support to GdprProcessor.
@@ -41,13 +44,21 @@ final class PluginAwareProcessor implements ProcessorInterface
         // Pre-process message through plugins
         $message = $record->message;
         foreach ($this->plugins as $plugin) {
-            $message = $plugin->preProcessMessage($message);
+            $message = $this->runHook(
+                $plugin,
+                static fn(): string => $plugin->preProcessMessage($message),
+                MaskConstants::MASK_REDACTED
+            );
         }
 
         // Pre-process context through plugins
         $context = $record->context;
         foreach ($this->plugins as $plugin) {
-            $context = $plugin->preProcessContext($context);
+            $context = $this->runHook(
+                $plugin,
+                static fn(): array => $plugin->preProcessContext($context),
+                [MaskConstants::MASK_REDACTED]
+            );
         }
 
         // Create modified record for main processor
@@ -59,16 +70,54 @@ final class PluginAwareProcessor implements ProcessorInterface
         // Post-process message through plugins (reverse order)
         $message = $processedRecord->message;
         foreach (array_reverse($this->plugins) as $plugin) {
-            $message = $plugin->postProcessMessage($message);
+            $message = $this->runHook(
+                $plugin,
+                static fn(): string => $plugin->postProcessMessage($message),
+                MaskConstants::MASK_REDACTED
+            );
         }
 
         // Post-process context through plugins (reverse order)
         $context = $processedRecord->context;
         foreach (array_reverse($this->plugins) as $plugin) {
-            $context = $plugin->postProcessContext($context);
+            $context = $this->runHook(
+                $plugin,
+                static fn(): array => $plugin->postProcessContext($context),
+                [MaskConstants::MASK_REDACTED]
+            );
         }
 
         return $processedRecord->with(message: $message, context: $context);
+    }
+
+    /**
+     * Run one hook of a plugin.
+     *
+     * An exception must not stop the application over a log entry. Nobody knows what the hook
+     * would have hidden, so its input is redacted. The audit entry holds only the class of the
+     * plugin and of the exception. The message may quote the data, and getName() may fail too.
+     *
+     * @template T of string|array<array-key, mixed>
+     * @param Closure(): T $hook
+     * @param T $redacted
+     * @return T
+     */
+    private function runHook(
+        MaskingPluginInterface $plugin,
+        Closure $hook,
+        string|array $redacted
+    ): string|array {
+        try {
+            return $hook();
+        } catch (Throwable $e) {
+            $this->processor->getOrchestrator()->audit(
+                'plugin_error',
+                $plugin::class,
+                $e::class
+            );
+
+            return $redacted;
+        }
     }
 
     /**

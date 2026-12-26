@@ -11,8 +11,8 @@ use Throwable;
 /**
  * Streaming processor for handling large log files.
  *
- * Processes logs in chunks to minimize memory usage when
- * dealing with large log files or data streams.
+ * Processes one record at a time, so that a large log file or data
+ * stream never has to fit into memory.
  *
  * @api
  */
@@ -27,7 +27,7 @@ final class StreamingProcessor
 
     /**
      * @param MaskingOrchestrator $orchestrator The masking orchestrator
-     * @param int $chunkSize Number of records to process at once
+     * @param int $chunkSize Number of records in one audit entry
      */
     public function __construct(
         private readonly MaskingOrchestrator $orchestrator,
@@ -40,6 +40,9 @@ final class StreamingProcessor
     /**
      * Process a generator of records.
      *
+     * Each record is handed out before the next one is read. A chunk is only the number of records
+     * in one audit entry.
+     *
      * @param iterable<array{message: string, context: array<string,mixed>}> $records
      *
      * @psalm-return \Generator<
@@ -51,26 +54,25 @@ final class StreamingProcessor
      */
     public function processStream(iterable $records): \Generator
     {
-        $buffer = [];
-        $count = 0;
+        $read = 0;
+        $masked = 0;
 
-        foreach ($records as $record) {
-            $buffer[] = $record;
-            $count++;
+        try {
+            foreach ($records as $record) {
+                $read++;
+                $processed = $this->processRecord($record);
+                $masked++;
+                yield $processed;
 
-            if ($count >= $this->chunkSize) {
-                foreach ($this->processChunk($buffer) as $item) {
-                    yield $item;
+                if ($read >= $this->chunkSize) {
+                    $this->auditChunk($read, $masked);
+                    $read = 0;
+                    $masked = 0;
                 }
-                $buffer = [];
-                $count = 0;
             }
-        }
-
-        // Process remaining records
-        if ($buffer !== []) {
-            foreach ($this->processChunk($buffer) as $item) {
-                yield $item;
+        } finally {
+            if ($read > 0) {
+                $this->auditChunk($read, $masked);
             }
         }
     }
@@ -195,34 +197,21 @@ final class StreamingProcessor
     }
 
     /**
-     * Process a chunk of records.
+     * Report the number of records that were read and masked.
      *
-     * The audit entry holds the size of the chunk and the number of records that were handed out.
-     * They differ when the caller stops early or a record cannot be processed.
-     *
-     * @param list<array{message: string, context: array<string,mixed>, ...<string, mixed>}> $chunk
-     *
-     * @psalm-return \Generator<
-     *     int,
-     *     array{message: string, context: array<string, mixed>},
-     *     mixed,
-     *     void
-     * >
+     * They differ when a record cannot be processed. A failing audit logger must neither stop the
+     * stream nor hide an error of the input, so the failure goes to PHP's error log.
      */
-    private function processChunk(array $chunk): \Generator
+    private function auditChunk(int $read, int $masked): void
     {
-        $count = 0;
+        if ($this->auditLogger === null) {
+            return;
+        }
 
         try {
-            foreach ($chunk as $record) {
-                $processed = $this->processRecord($record);
-                $count++;
-                yield $processed;
-            }
-        } finally {
-            if ($this->auditLogger !== null) {
-                ($this->auditLogger)('streaming.processed', count($chunk), $count);
-            }
+            ($this->auditLogger)('streaming.processed', $read, $masked);
+        } catch (Throwable $e) {
+            error_log('GDPR audit logger failed: ' . $e::class);
         }
     }
 

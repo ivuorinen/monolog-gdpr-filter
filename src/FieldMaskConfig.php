@@ -204,11 +204,6 @@ final readonly class FieldMaskConfig
             // Check if preg_match succeeded (returns 0 or 1) or failed (returns false)
             $isValid = $result !== false;
 
-            // Additional check for PREG errors
-            if ($isValid && preg_last_error() !== PREG_NO_ERROR) {
-                $isValid = false;
-            }
-
             // Additional validation for effectively empty patterns
             // Check for patterns that are effectively empty (like '//' or '/\s*/')
             // Extract the pattern content between delimiters

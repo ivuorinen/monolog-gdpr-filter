@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
+use Closure;
 use Error;
 use Throwable;
 use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
@@ -26,6 +27,13 @@ final class MaskingOrchestrator
     private readonly JsonMasker $jsonMasker;
     private readonly ContextProcessor $contextProcessor;
     private readonly RecursiveProcessor $recursiveProcessor;
+
+    /**
+     * Reads the content of an object for the field rules, or null when they must not enter objects.
+     *
+     * @var (Closure(object): array<array-key, mixed>)|null
+     */
+    private readonly ?Closure $readObject;
 
     /**
      * @var callable(string,mixed,mixed):void|null
@@ -55,6 +63,7 @@ final class MaskingOrchestrator
         }
 
         $this->auditLogger = $auditLogger;
+        $this->readObject = isset($dataTypeMasks['object']) ? null : ObjectMasker::itemsOf(...);
 
         // Initialize data type masker
         $dataTypeMasker = new DataTypeMasker($dataTypeMasks);
@@ -70,7 +79,9 @@ final class MaskingOrchestrator
 
         // Initialize JSON masker with recursive mask callback
         $this->jsonMasker = new JsonMasker(
-            $this->recursiveProcessor->recursiveMask(...),
+            fn(array|string $data, int $depth): array|string => is_string($data)
+                ? $this->applyPatterns($data)
+                : $this->recursiveProcessor->recursiveMask($data, $depth),
             $this->audit(...)
         );
 
@@ -104,62 +115,35 @@ final class MaskingOrchestrator
     /**
      * Process context data by masking sensitive information.
      *
-     * Flat keys such as "user.email" are masked separately. The path can also lead to "email"
-     * inside "user", and a rule that found one of the two would leave the other one as it is.
+     * Field rules reach into objects, unless a mask for objects replaces them as a whole.
      *
      * @param array<string,mixed> $context The context data to mask
      * @return array<string,mixed>
      */
     public function processContext(array $context): array
     {
-        $flat = array_filter(
-            $context,
-            static fn(int|string $key): bool => str_contains((string) $key, '.'),
-            ARRAY_FILTER_USE_KEY
-        );
-
-        if ($flat === []) {
-            return $this->maskContext($context);
-        }
-
-        $masked = $this->maskContext(array_diff_key($context, $flat)) + $this->maskContext($flat);
-        $result = [];
-
-        foreach (array_keys($context) as $key) {
-            if (array_key_exists($key, $masked)) {
-                $result[$key] = $masked[$key];
-            }
-        }
-
-        return $result + $masked;
-    }
-
-    /**
-     * Mask a context in which a path leads to one place only.
-     *
-     * @param array<string,mixed> $context
-     * @return array<string,mixed>
-     */
-    private function maskContext(array $context): array
-    {
-        $accessor = new DotArrayAccessor($context);
+        $accessor = new DotArrayAccessor($context, $this->readObject);
         $processedFields = [];
 
         if ($this->fieldPaths !== []) {
-            $processedFields = array_merge(
-                $processedFields,
-                $this->contextProcessor->maskFieldPaths($accessor)
-            );
+            $processedFields = $this->contextProcessor->maskFieldPaths($accessor);
         }
 
         if ($this->customCallbacks !== []) {
-            $processedFields = array_merge(
-                $processedFields,
-                $this->contextProcessor->processCustomCallbacks($accessor, $processedFields)
+            $processedFields += $this->contextProcessor->processCustomCallbacks(
+                $accessor,
+                $processedFields
             );
         }
 
-        return $this->recursiveProcessor->processContext($accessor->all(), $processedFields);
+        return $this->recursiveProcessor->processContext(
+            $accessor->all(),
+            HandledFields::from(
+                $context,
+                $accessor,
+                array_merge(...array_values($processedFields))
+            )
+        );
     }
 
     /**
@@ -178,42 +162,46 @@ final class MaskingOrchestrator
         // applyPatterns() only adopts a replacement when preg_replace reported a match,
         // so an empty result means a pattern deliberately masked the content away.
         // Restoring the original on those values re-emitted the unmasked message.
-        return $this->maskMessageWithJsonSupport($message);
+        return $this->applyPatterns($this->jsonMasker->processMessage($message));
     }
 
     /**
-     * Mask message content, handling both JSON structures and regular patterns.
-     */
-    private function maskMessageWithJsonSupport(string $message): string
-    {
-        // Use JsonMasker to process JSON structures
-        $result = $this->jsonMasker->processMessage($message);
-
-        // Now apply regular patterns to the entire result
-        return $this->applyPatterns($result);
-    }
-
-    /**
-     * Apply every configured pattern to a string, one pattern at a time.
+     * Apply every configured pattern to a string.
      *
-     * Patterns are applied individually rather than as a single batched
-     * preg_replace() so that one failing pattern cannot discard the masking done
-     * by all the others.
-     *
-     * When PCRE gives up on a subject, for example at the backtrack limit, nobody knows what the
-     * pattern would have found. The whole subject is then replaced. A pattern that does not
-     * compile fails for every subject; it is reported and skipped, so the others still apply.
+     * One call for all patterns takes half the time of a call for each. It gives no result when
+     * one of them fails, and they are then applied one at a time.
      *
      * @param array<string, string>|null $patterns Apply only these; null applies all of them
      */
     public function applyPatterns(string $subject, ?array $patterns = null): string
     {
+        $patterns ??= $this->patterns;
+
+        try {
+            $result = @$this->replace(array_keys($patterns), array_values($patterns), $subject);
+        } catch (Error) {
+            $result = null;
+        }
+
+        return $result ?? $this->applyPatternsOneByOne($subject, $patterns);
+    }
+
+    /**
+     * Apply patterns one at a time, so that a failing one cannot discard the work of the others.
+     *
+     * When PCRE gives up on a subject, for example at the backtrack limit, nobody knows what the
+     * pattern would have found. The whole subject is then replaced. A pattern that does not
+     * compile fails for every subject; it is reported and skipped, so the others still apply.
+     *
+     * @param array<string, string> $patterns
+     */
+    private function applyPatternsOneByOne(string $subject, array $patterns): string
+    {
         $result = $subject;
 
-        foreach ($patterns ?? $this->patterns as $regex => $replacement) {
+        foreach ($patterns as $regex => $replacement) {
             try {
-                /** @psalm-suppress ArgumentTypeCoercion */
-                $newResult = preg_replace($regex, $replacement, $result, -1, $count);
+                $newResult = $this->replace($regex, $replacement, $result, $count);
 
                 $newResult ??= $this->retryOnMalformedUtf8($regex, $replacement, $result, $count);
 
@@ -267,8 +255,24 @@ final class MaskingOrchestrator
             'Retrying masking on scrubbed value'
         );
 
+        return $this->replace($regex, $replacement, mb_scrub($subject, 'UTF-8'), $count);
+    }
+
+    /**
+     * Call preg_replace() with patterns that were not checked, such as an empty one.
+     *
+     * @param string|list<string> $regex
+     * @param string|list<string> $replacement
+     * @param int $count Set to the number of replacements
+     */
+    private function replace(
+        string|array $regex,
+        string|array $replacement,
+        string $subject,
+        ?int &$count = null
+    ): ?string {
         /** @psalm-suppress ArgumentTypeCoercion */
-        return preg_replace($regex, $replacement, mb_scrub($subject, 'UTF-8'), -1, $count);
+        return preg_replace($regex, $replacement, $subject, -1, $count);
     }
 
     /**

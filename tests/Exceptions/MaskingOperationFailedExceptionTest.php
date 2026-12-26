@@ -175,6 +175,13 @@ final class MaskingOperationFailedExceptionTest extends TestCase
         $this->assertStringNotContainsString('Unknown error', $message);
     }
 
+    public function testAnErrorOfALaterPhpVersionKeepsItsNumber(): void
+    {
+        $exception = MaskingOperationFailedException::jsonMaskingFailed('{', 'x', 999);
+
+        $this->assertStringContainsString('(JSON Error: Unknown error 999)', $exception->getMessage());
+    }
+
     /**
      * @return array<string, array{callable(mixed): GdprProcessorException}>
      */

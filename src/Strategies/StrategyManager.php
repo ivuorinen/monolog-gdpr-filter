@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter\Strategies;
 
+use ReflectionClass;
 use Throwable;
 use Monolog\LogRecord;
 use Ivuorinen\MonologGdprFilter\Exceptions\MaskingOperationFailedException;
@@ -270,11 +271,7 @@ class StrategyManager
         ];
 
         foreach ($strategies as $strategy) {
-            $className = $strategy::class;
-            $lastBackslashPos = strrpos($className, '\\');
-            $shortName = $lastBackslashPos !== false
-                ? substr($className, $lastBackslashPos + 1)
-                : $className;
+            $shortName = (new ReflectionClass($strategy))->getShortName();
 
             // Count by type
             $stats['strategy_types'][$shortName] = ($stats['strategy_types'][$shortName] ?? 0) + 1;

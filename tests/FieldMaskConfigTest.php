@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
+use Ivuorinen\MonologGdprFilter\PatternValidator;
 
 /**
  * Test field mask configuration.
@@ -17,6 +18,7 @@ use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
  * @api
  */
 #[CoversClass(FieldMaskConfig::class)]
+#[CoversClass(PatternValidator::class)]
 #[CoversMethod(FieldMaskConfig::class, '__construct')]
 class FieldMaskConfigTest extends TestCase
 {
@@ -112,5 +114,16 @@ class FieldMaskConfigTest extends TestCase
         foreach ($patterns as $pattern) {
             $this->assertSame($pattern, FieldMaskConfig::regexMask($pattern)->getRegexPattern());
         }
+    }
+
+    /**
+     * Only the constructor accepts such a rule. The pattern must not swallow the replacement.
+     */
+    public function testAnInvalidPatternEndsAtTheFirstSeparator(): void
+    {
+        $rule = new FieldMaskConfig(FieldMaskConfig::MASK_REGEX, '/[/::a::b');
+
+        $this->assertSame('/[/', $rule->getRegexPattern());
+        $this->assertSame('a::b', $rule->getReplacement());
     }
 }

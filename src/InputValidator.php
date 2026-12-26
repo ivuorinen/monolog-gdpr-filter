@@ -52,6 +52,7 @@ final class InputValidator
      * @param array<string,string> $patterns
      *
      * @throws InvalidConfigurationException When patterns are invalid
+     * @throws InvalidRegexPatternException When a pattern does not compile or can be slow
      */
     public static function validatePatterns(array $patterns): void
     {
@@ -80,10 +81,11 @@ final class InputValidator
             }
 
             // Validate regex pattern syntax
-            if (!new PatternValidator()->validate($pattern)) {
+            $validator = new PatternValidator();
+            if (!$validator->validate($pattern)) {
                 throw InvalidRegexPatternException::forPattern(
                     $pattern,
-                    'Invalid regex pattern syntax'
+                    $validator->describeProblem($pattern)
                 );
             }
         }

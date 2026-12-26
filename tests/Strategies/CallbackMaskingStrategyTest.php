@@ -327,4 +327,29 @@ final class CallbackMaskingStrategyTest extends TestCase
             $keyed->mask(TestConstants::SSN_US, 'field', $record)
         );
     }
+
+    public function testAStrategyWithoutAPathIsNotValid(): void
+    {
+        foreach (['' => false, '0' => false, 'field' => true] as $path => $isValid) {
+            $strategy = CallbackMaskingStrategy::constant((string) $path, 'x');
+
+            $this->assertSame($isValid, $strategy->validate());
+        }
+    }
+
+    public function testValuesWithoutATextFormAreMaskedToo(): void
+    {
+        $record = $this->createLogRecord();
+        $value = ['ssn' => TestConstants::SSN_US];
+
+        $this->assertSame(
+            hash('sha256', '{"ssn":"' . TestConstants::SSN_US . '"}'),
+            CallbackMaskingStrategy::hash('field', truncateLength: 0)
+                ->mask($value, 'field', $record)
+        );
+        $this->assertSame(
+            '[O****T]',
+            CallbackMaskingStrategy::partial('field')->mask($value, 'field', $record)
+        );
+    }
 }

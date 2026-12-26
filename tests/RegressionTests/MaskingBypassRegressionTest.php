@@ -9,6 +9,7 @@ use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -23,6 +24,7 @@ use Tests\TestConstants;
  */
 #[CoversClass(GdprProcessor::class)]
 #[CoversClass(DefaultPatterns::class)]
+#[CoversClass(MaskingOrchestrator::class)]
 final class MaskingBypassRegressionTest extends TestCase
 {
     /**

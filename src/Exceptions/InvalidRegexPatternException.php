@@ -96,7 +96,6 @@ class InvalidRegexPatternException extends GdprProcessorException
     private static function getPcreErrorMessage(int $errorCode): string
     {
         return match ($errorCode) {
-            PREG_NO_ERROR => 'No error',
             PREG_INTERNAL_ERROR => 'Internal PCRE error',
             PREG_BACKTRACK_LIMIT_ERROR => 'Backtrack limit exceeded',
             PREG_RECURSION_LIMIT_ERROR => 'Recursion limit exceeded',

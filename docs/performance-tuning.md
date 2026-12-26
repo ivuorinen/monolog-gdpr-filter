@@ -144,7 +144,7 @@ use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 $orchestrator = new MaskingOrchestrator($patterns);
 $streaming = new StreamingProcessor(
     orchestrator: $orchestrator,
-    chunkSize: 500  // Process 500 records at a time
+    chunkSize: 500  // One audit entry per 500 records
 );
 
 // Process large file with constant memory usage
@@ -220,18 +220,19 @@ them writes personal data to the log.
 
 ## Streaming Large Logs
 
-### 1. Chunk Size Optimization
+### 1. Chunk Size
+
+`StreamingProcessor` reads, masks and returns one record at a time, so the chunk size has no effect on
+memory. It is the number of records in one entry of the audit logger. With a slow audit logger, a larger
+chunk size saves time:
 
 ```php
 <?php
 
 use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 
-// For memory-constrained environments
-$smallChunks = new StreamingProcessor($orchestrator, chunkSize: 100);
-
-// For throughput-optimized environments
-$largeChunks = new StreamingProcessor($orchestrator, chunkSize: 1000);
+// One 'streaming.processed' entry per 1000 records
+$streaming = new StreamingProcessor($orchestrator, chunkSize: 1000, auditLogger: $auditLogger);
 ```
 
 ### 2. Parallel Processing

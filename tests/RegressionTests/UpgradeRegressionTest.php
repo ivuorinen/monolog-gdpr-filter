@@ -8,13 +8,15 @@ use __PHP_Incomplete_Class;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
+use Ivuorinen\MonologGdprFilter\JsonMasker;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\PatternValidator;
+use Ivuorinen\MonologGdprFilter\RecursiveProcessor;
 use Ivuorinen\MonologGdprFilter\SerializedDataProcessor;
 use Ivuorinen\MonologGdprFilter\Strategies\RegexMaskingStrategy;
 use Monolog\Formatter\LineFormatter;
-use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
@@ -27,7 +29,10 @@ use Tests\TestHelpers;
  * Each case was found by comparing the two versions. A change that makes one of them fail breaks
  * an existing installation, even when it looks like an improvement.
  */
-#[CoversNothing]
+#[CoversClass(GdprProcessor::class)]
+#[CoversClass(JsonMasker::class)]
+#[CoversClass(RecursiveProcessor::class)]
+#[CoversClass(SerializedDataProcessor::class)]
 final class UpgradeRegressionTest extends TestCase
 {
     use TestHelpers;

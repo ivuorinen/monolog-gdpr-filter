@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
  * @api
  */
 #[CoversClass(GdprProcessor::class)]
+#[CoversClass(PatternValidationException::class)]
 #[CoversMethod(GdprProcessor::class, '__invoke')]
 #[CoversMethod(DefaultPatterns::class, 'get')]
 #[CoversMethod(GdprProcessor::class, 'maskMessage')]

@@ -10,11 +10,13 @@ use Ivuorinen\MonologGdprFilter\MaskConstants;
 use Ivuorinen\MonologGdprFilter\MaskingOrchestrator;
 use Ivuorinen\MonologGdprFilter\Streaming\StreamingProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Tests\TestConstants;
 use Tests\TestException;
 
 #[CoversClass(StreamingProcessor::class)]
+#[CoversClass(StreamingOperationFailedException::class)]
 final class StreamingProcessorTest extends TestCase
 {
     private function createOrchestrator(): MaskingOrchestrator
@@ -409,6 +411,26 @@ final class StreamingProcessorTest extends TestCase
         );
     }
 
+    #[TestWith(['gdpr://locked', 'Cannot open output file'])]
+    #[TestWith(['gdpr://full', 'Cannot write output file'])]
+    public function testAFileThatCannotBeReplacedIsReported(string $file, string $message): void
+    {
+        stream_wrapper_register('gdpr', UnwritableFile::class);
+
+        try {
+            $this->expectException(StreamingOperationFailedException::class);
+            $this->expectExceptionMessageIsOrContains($message);
+
+            new StreamingProcessor($this->createOrchestrator())->processToFile(
+                [[TestConstants::FIELD_MESSAGE => 'x', 'context' => []]],
+                $file,
+                static fn(array $record): string => $record[TestConstants::FIELD_MESSAGE]
+            );
+        } finally {
+            stream_wrapper_unregister('gdpr');
+        }
+    }
+
     public function testOtherFieldsAreKeptAndMasked(): void
     {
         $record = [
@@ -514,6 +536,98 @@ final class StreamingProcessorTest extends TestCase
         $stream->current();
         unset($stream);
 
-        $this->assertSame([['streaming.processed', 3, 1]], $calls);
+        $this->assertSame([['streaming.processed', 1, 1]], $calls);
+    }
+
+    public function testARecordThatCannotBeProcessedIsMissingInTheAuditEntry(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            3,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+            }
+        );
+        $good = [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+        $broken = [TestConstants::FIELD_MESSAGE => [], 'context' => []];
+
+        try {
+            iterator_to_array($processor->processStream([$good, $broken, $good]), false);
+            $this->fail('The record has no message');
+        } catch (\TypeError) {
+            $this->assertSame([['streaming.processed', 2, 1]], $calls);
+        }
+    }
+
+    /**
+     * Neither the records nor an error of the input may depend on the audit logger.
+     */
+    public function testAFailingAuditLoggerDoesNotStopTheStream(): void
+    {
+        $calls = [];
+        $processor = new StreamingProcessor(
+            $this->createOrchestrator(),
+            2,
+            function (string $path, mixed $read, mixed $written) use (&$calls): void {
+                $calls[] = [$path, $read, $written];
+
+                throw new TestException('secret');
+            }
+        );
+        $input = (static function (): \Generator {
+            for ($number = 0; $number < 3; $number++) {
+                yield [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+            }
+
+            throw new \DomainException('input');
+        })();
+        $file = (string) tempnam(sys_get_temp_dir(), 'gdpr');
+        $setting = (string) ini_set('error_log', $file);
+        $count = 0;
+
+        try {
+            foreach ($processor->processStream($input) as $record) {
+                $count += count([$record]);
+            }
+
+            $this->fail('The input is broken');
+        } catch (\DomainException) {
+            $reported = (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', $setting);
+            unlink($file);
+        }
+
+        $this->assertSame(3, $count);
+        $this->assertSame(
+            [['streaming.processed', 2, 2], ['streaming.processed', 1, 1]],
+            $calls
+        );
+        $this->assertSame(
+            2,
+            substr_count($reported, 'GDPR audit logger failed: ' . TestException::class)
+        );
+        $this->assertStringNotContainsString('secret', $reported);
+    }
+
+    /**
+     * The first result came out only after a whole chunk had been read.
+     */
+    public function testARecordIsHandedOutBeforeTheNextOneIsRead(): void
+    {
+        $read = new \ArrayObject();
+        $records = (static function () use ($read): \Generator {
+            foreach (range(1, 5) as $number) {
+                $read->append($number);
+                yield [TestConstants::FIELD_MESSAGE => 'x', 'context' => []];
+            }
+        })();
+
+        $stream = (new StreamingProcessor($this->createOrchestrator(), 3))->processStream($records);
+        $stream->current();
+        $this->assertCount(1, $read);
+        $stream->next();
+        $this->assertCount(2, $read);
     }
 }

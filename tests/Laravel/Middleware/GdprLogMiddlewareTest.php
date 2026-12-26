@@ -14,9 +14,12 @@ use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
 use Ivuorinen\MonologGdprFilter\GdprProcessor;
 use Ivuorinen\MonologGdprFilter\Laravel\Middleware\GdprLogMiddleware;
 use Ivuorinen\MonologGdprFilter\MaskConstants as Mask;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\HeaderBag;
 use Tests\Laravel\ArrayConfig;
 use Tests\Laravel\SpyLogManager;
 use Tests\TestConstants;
@@ -456,5 +459,91 @@ final class GdprLogMiddlewareTest extends TestCase
         $this->assertSame([Mask::MASK_FILTERED], $result['php-auth-user']);
         $this->assertSame([Mask::MASK_FILTERED], $result['php-auth-pw']);
         $this->assertSame([Mask::MASK_FILTERED], $result['x-auth-token']);
+    }
+
+    /**
+     * The service provider puts the same processor on the channels. A hash was hashed again there,
+     * so one user had two pseudonyms in the log.
+     */
+    public function testACallbackRunsOnceWhenTheChannelUsesTheSameProcessor(): void
+    {
+        $hash = static fn(mixed $value): string => 'h(' . $value . ')';
+        $processor = new GdprProcessor([], [], ['body.user_id' => $hash, 'query.token' => $hash]);
+        $handler = new TestHandler();
+        Log::swap(new Logger('test', [$handler], [$processor]));
+        Config::swap(new ArrayConfig([]));
+
+        (new GdprLogMiddleware($processor))->handle(
+            Request::create(
+                'http://app.test/?token=abc',
+                'POST',
+                server: ['CONTENT_TYPE' => TestConstants::CONTENT_TYPE_JSON],
+                content: '{"' . TestConstants::CONTEXT_USER_ID . '":42}'
+            ),
+            static fn(): Response => new Response('ok')
+        );
+
+        $context = $handler->getRecords()[0]->context;
+        $this->assertSame([TestConstants::CONTEXT_USER_ID => 'h(42)'], $context['body']);
+        $this->assertSame(['token' => 'h(abc)'], $context['query']);
+        $this->assertSame('http://app.test?token=h(abc)', $context['url']);
+        $this->assertSame($context['url'], $handler->getRecords()[1]->context['url']);
+    }
+
+    #[TestWith([false, 500, false])]
+    #[TestWith([null, 500, false])]
+    #[TestWith([true, 200, false])]
+    #[TestWith([true, 400, true])]
+    public function testTheResponseBodyIsLoggedForErrorsWhenEnabled(
+        ?bool $setting,
+        int $status,
+        bool $isLogged
+    ): void {
+        $log = new SpyLogManager();
+        Log::swap($log);
+        Config::swap(new ArrayConfig(
+            $setting === null ? [] : ['gdpr' => ['log_error_responses' => $setting]]
+        ));
+        $response = new Response('details', $status);
+
+        $returned = (new GdprLogMiddleware($this->processor))->handle(
+            Request::create('http://app.test/'),
+            static fn(): Response => $response
+        );
+
+        $this->assertSame($response, $returned);
+        $this->assertSame($isLogged, array_key_exists('body', $log->records[1]['context']));
+    }
+
+    /**
+     * Without a known content type the body is masked as text.
+     */
+    public function testABodyFromAnotherKindOfResponseIsMasked(): void
+    {
+        $log = new SpyLogManager();
+        Log::swap($log);
+        Config::swap(new ArrayConfig(['gdpr' => ['log_error_responses' => true]]));
+        $response = new class (new HeaderBag()) {
+            public function __construct(
+                public readonly HeaderBag $headers
+            ) {}
+
+            public function getStatusCode(): int
+            {
+                return 500;
+            }
+
+            public function getContent(): string
+            {
+                return 'a secret';
+            }
+        };
+
+        (new GdprLogMiddleware($this->processor))->handle(
+            Request::create('http://app.test/'),
+            static fn(): object => $response
+        );
+
+        $this->assertSame('a ' . Mask::MASK_MASKED, $log->records[1]['context']['body']);
     }
 }
