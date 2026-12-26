@@ -115,7 +115,7 @@ class RecursiveProcessor
 
             $field = $handled?->at($key);
             $masked[$key] = $field?->isFinal() === true
-                ? $value
+                ? $field->value()
                 : $this->maskValue($value, $depth, $itemPath, $field);
         }
 

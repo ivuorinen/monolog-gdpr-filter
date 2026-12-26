@@ -272,6 +272,45 @@ final class FieldRuleRegressionTest extends TestCase
     }
 
     /**
+     * The rule saw one value, and the value of the next read was then logged without a check.
+     */
+    public function testARuleDoesNotLetALaterValueOfAnObjectThrough(): void
+    {
+        $rules = [
+            [[TestConstants::FIELD_USER_NAME => FieldMaskConfig::useProcessorPatterns()], []],
+            [[TestConstants::FIELD_USER_NAME => FieldMaskConfig::regexMask('/never/', '[X]')], []],
+            [[], [TestConstants::FIELD_USER_NAME => static fn(mixed $value): mixed => $value]],
+        ];
+
+        foreach ([[], ['mail' => TestConstants::EMAIL_TEST]] as $others) {
+            foreach ($rules as [$paths, $callbacks]) {
+                $user = new class ($others) implements JsonSerializable {
+                    private int $reads = 0;
+
+                    /** @param array<string, string> $others */
+                    public function __construct(private readonly array $others)
+                    {
+                    }
+
+                    #[\Override]
+                    public function jsonSerialize(): mixed
+                    {
+                        $name = $this->reads++ === 0 ? 'Jane' : TestConstants::EMAIL_ADMIN;
+
+                        return ['name' => $name] + $this->others;
+                    }
+                };
+
+                $masked = array_fill_keys(array_keys($others), Mask::MASK_EMAIL);
+                $this->assertSame(
+                    json_encode(['user' => ['name' => 'Jane'] + $masked]),
+                    $this->logged(['user' => $user], $paths, $callbacks)
+                );
+            }
+        }
+    }
+
+    /**
      * The mask for arrays replaced these arrays before rules reached into objects and to keys with a
      * dot. The other values in them must not appear because a rule finds something.
      *

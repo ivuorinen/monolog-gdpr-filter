@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ivuorinen\MonologGdprFilter;
 
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
+
 /**
  * Tree of the fields that a field rule or a callback has handled, by their real keys.
  *
@@ -18,17 +20,24 @@ final class HandledFields
 
     private bool $isFinal = false;
 
+    private mixed $value = null;
+
     private bool $isKept = false;
 
     /**
      * @param array<array-key, mixed> $context The context before the rules changed it
+     * @param DotArrayAccessor $result The context after that
      * @param list<non-empty-list<string>> $places The keys from the top level to each field
      */
-    public function __construct(array $context = [], array $places = [])
+    public static function from(array $context, DotArrayAccessor $result, array $places): self
     {
+        $fields = new self();
+
         foreach ($places as $keys) {
-            $this->add($keys, self::levelOfObject($context, $keys));
+            $fields->add($keys, self::levelOfObject($context, $keys), $result->read($keys));
         }
+
+        return $fields;
     }
 
     /**
@@ -45,6 +54,16 @@ final class HandledFields
     public function isFinal(): bool
     {
         return $this->isFinal;
+    }
+
+    /**
+     * Get the final value.
+     *
+     * An object can return another value each time it is read. That value was not checked.
+     */
+    public function value(): mixed
+    {
+        return $this->value;
     }
 
     /**
@@ -65,7 +84,7 @@ final class HandledFields
      *
      * @param non-empty-list<string> $keys
      */
-    private function add(array $keys, ?int $levelOfObject): void
+    private function add(array $keys, ?int $levelOfObject, mixed $value): void
     {
         $node = $this;
         $isPlain = $levelOfObject === null && !str_contains(implode('', $keys), '.');
@@ -76,6 +95,7 @@ final class HandledFields
         }
 
         $node->isFinal = true;
+        $node->value = $value;
     }
 
     /**

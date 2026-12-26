@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use Ivuorinen\MonologGdprFilter\ArrayAccessor\DotArrayAccessor;
 use Ivuorinen\MonologGdprFilter\DataTypeMasker;
 use Ivuorinen\MonologGdprFilter\HandledFields;
 use Ivuorinen\MonologGdprFilter\MaskConstants;
@@ -219,6 +220,7 @@ final class RecursiveProcessorTest extends TestCase
             100
         );
         $context = $fields + ['user' => $fields];
+        $accessor = new DotArrayAccessor($context);
 
         // The time of this process only, because other programs can slow down the test
         $cpuTime = static function (): float {
@@ -228,7 +230,7 @@ final class RecursiveProcessorTest extends TestCase
         };
 
         $start = $cpuTime();
-        $handled = new HandledFields($context, $places);
+        $handled = HandledFields::from($context, $accessor, $places);
         $this->assertLessThan(0.75, $cpuTime() - $start);
 
         $this->assertSame(
