@@ -94,9 +94,10 @@ The processor masks the message, the context and the `extra` data of a record.
 | A value that a pattern fails on    | Replaced with `***REDACTED***`, for example at the PCRE backtrack limit  |
 | A field whose callback throws      | Replaced with the value of its replace rule, or with `***REDACTED***`    |
 
-An object without anything to mask is passed on as it is, and Monolog reads it when it writes the
-record. `FingersCrossedHandler` and `BufferHandler` write later. If the object gets personal data in
-the meantime, that data is **not** masked. Log `$user->toArray()` or single values with these handlers.
+An object without anything to mask is passed on as it is, and Monolog reads it again when it writes the
+record. `FingersCrossedHandler` and `BufferHandler` write later. If the object has other content by then,
+personal data in it is **not** masked. Log `$user->toArray()` or single values with these handlers, and
+for objects that return something else each time they are read.
 
 Monolog runs the processor that was added last first. Add this processor **before** processors that
 add data, such as `WebProcessor`, so that it runs after them:
