@@ -183,9 +183,12 @@ class GdprProcessor implements ProcessorInterface
             array_diff_key($record->context, $masked)
         );
 
+        $context = $result['context'] + $masked;
+
         return $record->with(
             message: $result['message'],
-            context: $result['context'] + $masked,
+            // In the order of the record, so that a list stays a list
+            context: array_replace(array_intersect_key($record->context, $context), $context),
             extra: $this->orchestrator->getRecursiveProcessor()->processContext(
                 $record->extra,
                 root: 'extra'

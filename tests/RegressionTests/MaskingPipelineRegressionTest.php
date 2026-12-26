@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\RegressionTests;
 
 use ArrayObject;
+use DateTimeImmutable;
 use Ivuorinen\MonologGdprFilter\ContextProcessor;
 use Ivuorinen\MonologGdprFilter\DefaultPatterns;
 use Ivuorinen\MonologGdprFilter\FieldMaskConfig;
@@ -508,6 +509,36 @@ final class MaskingPipelineRegressionTest extends TestCase
             ],
             $contexts
         );
+    }
+
+    /**
+     * Items that are masked again came first, and a list was then written as a JSON object.
+     */
+    public function testLogMaskedKeepsTheOrderOfTheItems(): void
+    {
+        $processor = $this->createProcessor(
+            DefaultPatterns::get(),
+            ['removed' => FieldMaskConfig::remove()]
+        );
+        $email = TestConstants::EMAIL_TEST;
+        $date = new DateTimeImmutable();
+        $contexts = [];
+
+        foreach ([['a', &$email, 'b', $date], ['x' => 'a', 'y' => $date, 'z' => 'b']] as $masked) {
+            $processor->logMasked(
+                $masked,
+                function (array $context) use ($processor, &$contexts): void {
+                    $record = $this->createLogRecord('x', $context + ['removed' => 'c']);
+                    $contexts[] = $processor($record)->context;
+                }
+            );
+        }
+
+        $this->assertSame(
+            [['a', Mask::MASK_EMAIL, 'b', $date], ['x' => 'a', 'y' => $date, 'z' => 'b']],
+            $contexts
+        );
+        $this->assertSame(TestConstants::EMAIL_TEST, $email);
     }
 
     /**
