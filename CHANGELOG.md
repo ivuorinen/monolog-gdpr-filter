@@ -172,7 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with parentheses, dots or slashes, IBANs, national insurance numbers and Bearer tokens in another
   letter case, birth dates with the time 00:00:00, and IPv6 addresses before a colon
 - The result of the default patterns depended on the locale of the process
-- Field paths and callbacks did not reach into objects, nor to keys with a dot below the first level
+- Field paths and callbacks did not reach into objects, nor to keys with a dot below the first level.
+  They now decide about these fields as well, so a data type mask no longer applies to such a field
 - An exception kept the arguments of its trace when its message was harmless
 - `StrategyManager` returned the original value for a replace rule without a replacement
 - **Phase 6: Enhanced Security (2025-07-29)**:

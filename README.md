@@ -259,6 +259,8 @@ $processor = new GdprProcessor(
 );
 ```
 
+A field path or callback decides about its own field, so type masks do not apply to that field.
+
 ### Rate-Limited Audit Logging
 
 Prevent audit log flooding in high-volume applications:
