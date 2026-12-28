@@ -26,4 +26,4 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: ivuorinen/actions/stale@5d72afe7b1289d19309d06d1a575d8106bed4b51 # v2026.12.23
+      - uses: ivuorinen/actions/stale@80e2ee31bff58621544f991bb77c0dc66a9edc11 # v2026.12.28
