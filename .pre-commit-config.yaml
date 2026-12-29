@@ -57,7 +57,7 @@ repos:
       - id: gitleaks
 
   - repo: https://github.com/bridgecrewio/checkov.git
-    rev: "3.4.16"
+    rev: "3.4.17"
     hooks:
       - id: checkov
         # The hook only runs on Terraform files by default, and this repository has none
