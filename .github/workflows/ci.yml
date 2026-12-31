@@ -107,6 +107,34 @@ jobs:
       - name: Run PHPUnit tests
         run: ./vendor/bin/phpunit --no-coverage
 
+  # The other jobs install PHP on the runner, so only this one notices an image that does not
+  # build. It has no path filter: a required check that is skipped by one blocks the merge.
+  docker:
+    runs-on: ubuntu-latest
+    name: Docker image
+    permissions:
+      contents: read
+    env:
+      COMPOSE_FILE: docker/docker-compose.yml
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: Let the user in the image write to the checkout
+        run: docker compose run --rm -u root php chown -R developer:developer /app
+
+      - name: Install dependencies
+        run: docker compose run --rm php composer install --no-progress
+
+      - name: Run PHPUnit tests
+        run: docker compose run --rm php composer test
+
   security:
     runs-on: ubuntu-latest
     name: Security Analysis
